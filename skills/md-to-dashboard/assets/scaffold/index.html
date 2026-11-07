@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Research Dashboards</title>
+  <link rel="icon" type="image/svg+xml" href="shared/favicon.svg">
+  <link rel="shortcut icon" href="shared/favicon.svg">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="shared/base.css">
+  <link rel="stylesheet" href="shared/global-search.css">
+  <script src="shared/global-search.js" defer></script>
+  <style>
+    header {
+      padding: 56px 0 40px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 56px;
+    }
+    .header-tag {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 16px;
+    }
+    header h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: clamp(32px, 5vw, 60px);
+      line-height: 1.1;
+      font-weight: 400;
+      max-width: 800px;
+    }
+    header h1 em { color: var(--accent); font-style: italic; }
+    header p {
+      margin-top: 20px;
+      color: var(--muted);
+      max-width: 620px;
+      font-size: 15px;
+      font-weight: 300;
+    }
+    .reports-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 16px;
+      margin-top: 48px;
+      margin-bottom: 72px;
+    }
+    .report-card {
+      display: block;
+      text-decoration: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 28px;
+      border-top: 2px solid var(--accent);
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .report-card:hover {
+      border-color: var(--accent);
+      background: var(--surface2);
+    }
+    .report-tag {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    .report-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 22px;
+      font-weight: 400;
+      line-height: 1.2;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .report-desc {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .report-meta {
+      margin-top: 16px;
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    footer {
+      margin-top: 24px;
+      padding: 32px 0 40px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+    }
+    footer p {
+      color: var(--muted);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <nav class="global-nav anim anim-1" aria-label="Dashboard navigation">
+    <a class="global-nav-home" href="index.html">Home</a>
+    <div class="global-nav-links" id="navLinks">
+      <!-- Nav links are populated dynamically from manifest.json -->
+    </div>
+  </nav>
+
+  <header class="anim anim-2">
+    <div class="header-tag">Research Hub</div>
+    <h1>Research <em>Dashboards</em></h1>
+    <p>Interactive reports and analysis. Select a section below to explore.</p>
+  </header>
+
+  <div class="reports-grid anim anim-3" id="reportsGrid">
+    <!-- Report cards are populated dynamically from manifest.json -->
+  </div>
+
+  <footer class="anim anim-4">
+    <p>Served as a static site. Run with: python3 -m http.server</p>
+  </footer>
+
+  <script>
+    fetch("sections/manifest.json")
+      .then(function (r) { return r.json(); })
+      .then(function (manifest) {
+        var navEl = document.getElementById("navLinks");
+        var gridEl = document.getElementById("reportsGrid");
+
+        manifest.forEach(function (entry) {
+          // Nav link
+          var a = document.createElement("a");
+          a.className = "global-nav-link";
+          a.href = "sections/" + entry.id + "/";
+          a.textContent = entry.label;
+          navEl.appendChild(a);
+
+          // Report card
+          var card = document.createElement("a");
+          card.className = "report-card";
+          card.href = "sections/" + entry.id + "/";
+          card.innerHTML =
+            '<div class="report-tag">' + (entry.tag || "Report") + '</div>' +
+            '<div class="report-title">' + entry.label + '</div>' +
+            '<div class="report-desc">' + (entry.description || "") + '</div>' +
+            '<div class="report-meta">' + (entry.meta || "") + '</div>';
+          gridEl.appendChild(card);
+        });
+
+        if (manifest.length === 0) {
+          gridEl.innerHTML = '<p style="color:var(--muted);grid-column:1/-1;">No sections yet. Use the md-to-dashboard skill to generate your first section.</p>';
+        }
+      })
+      .catch(function () {
+        document.getElementById("reportsGrid").innerHTML =
+          '<p style="color:var(--muted);grid-column:1/-1;">Could not load manifest.json</p>';
+      });
+  </script>
+</body>
+</html>

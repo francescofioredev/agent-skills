@@ -1,0 +1,19 @@
+# kind	label	path	command (empty = rm -rf the path)
+# kind: cache = offered for cleanup · watch = size reported, cleaned only on explicit ask · keep = never touched
+cache	npx cache	~/.npm/_npx
+cache	npm cache	~/.npm/_cacache
+cache	uv cache	~/.cache/uv	uv cache clean
+cache	go build cache	~/Library/Caches/go-build	go clean -cache
+cache	pnpm store	~/Library/pnpm/store	pnpm store prune
+cache	Xcode module cache	~/Library/Developer/Xcode/DerivedData/ModuleCache.noindex
+cache	puppeteer browsers	~/.cache/puppeteer
+cache	codex runtimes	~/.cache/codex-runtimes
+cache	pip cache	~/Library/Caches/pip
+cache	Homebrew cache	~/Library/Caches/Homebrew	brew cleanup -s
+cache	unavailable simulators	-	xcrun simctl delete unavailable
+watch	Xcode DerivedData	~/Library/Developer/Xcode/DerivedData
+watch	Xcode archives	~/Library/Developer/Xcode/Archives
+watch	SwiftPM cache	~/Library/Caches/org.swift.swiftpm
+watch	Docker VM disk	~/Library/Containers/com.docker.docker/Data/vms/0/data
+watch	Playwright browsers	~/Library/Caches/ms-playwright
+watch	Chrome caches	~/Library/Caches/Google

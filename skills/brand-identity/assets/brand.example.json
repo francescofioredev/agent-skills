@@ -1,0 +1,74 @@
+{
+  "name": "Example",
+  "tagline": "One line from the brief",
+  "logo": {
+    "lockup": "logo/svg/example_primary_color.svg",
+    "mark": "logo/svg/example_mark_color.svg"
+  },
+  "colors": {
+    "paper": "#f7f2ea",
+    "surface": "#ece4d6",
+    "ink": "#2a2620",
+    "muted": "#6b6358",
+    "brand": "#146173",
+    "onBrand": "#f7f2ea",
+    "dark": "#1d1a16",
+    "onDark": "#f2ece2"
+  },
+  "fonts": {
+    "display": "Newsreader",
+    "text": "Albert Sans",
+    "googleFonts": "https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=Albert+Sans:wght@400;600&display=swap"
+  },
+  "radius": 10,
+  "copy": {
+    "headline": "Real headline from the brief",
+    "sub": "Real one-sentence promise.",
+    "cta": "Check dates",
+    "nav": [
+      "Apartments",
+      "Area",
+      "Contact"
+    ],
+    "person": "Name Surname",
+    "role": "Role",
+    "phone": "+39 000 000 0000",
+    "email": "hello@example.com",
+    "url": "example.com",
+    "address": "Via Example 1, Sicily",
+    "product": "Nero d'Avola 2023",
+    "productDetail": "Sicilia DOC · 13,5% vol",
+    "jarProduct": "Olio EVO",
+    "jarDetail": "500 ml",
+    "tagProduct": "Salsiccia al finocchio",
+    "price": "€ 14,90",
+    "unit": "/kg",
+    "origin": "Sicilia",
+    "menuTitle": "Colazione",
+    "menu": [
+      [
+        "Cornetto",
+        "2,00"
+      ],
+      [
+        "Granita e brioche",
+        "4,50",
+        "mandorla o gelso"
+      ],
+      [
+        "Spremuta",
+        "3,50"
+      ],
+      [
+        "Caffè",
+        "1,20"
+      ]
+    ],
+    "room": "Apartment 3",
+    "plate": [
+      "Example",
+      "Reception · 1st floor"
+    ],
+    "post": "Real social line."
+  }
+}

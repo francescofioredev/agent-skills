@@ -1,0 +1,50 @@
+# agent-skills
+
+The skills I write and use day to day with Claude Code. Each one is a folder with a `SKILL.md` and whatever scripts, references and templates it needs. They follow the open [Agent Skills](https://agentskills.io) format, so the [`skills` CLI](https://github.com/vercel-labs/skills) can install them for Claude Code and the other agents it supports.
+
+## Install
+
+```bash
+# pick from the list
+npx skills add francescofioredev/agent-skills
+
+# one skill, globally for your user
+npx skills add francescofioredev/agent-skills --skill brand-identity -g
+
+# see what is in the repo without installing
+npx skills add francescofioredev/agent-skills --list
+```
+
+Without `-g` the skill goes into the current project. Remove one with `npx skills remove <name>`, and update with `npx skills update`.
+
+## Skills
+
+| Skill | What it does | Needs |
+|---|---|---|
+| [brand-identity](docs/brand-identity.md) | Builds a brand identity the way a studio does: light strategy, competitor audit, three territories, then logo, OKLCH palette, type, spacing, tokens and guidelines. Checks contrast and small-size legibility with scripts, renders 20 flat mockups by business vertical, and can ask ChatGPT for photoreal mood scenes. | Node 18+, ImageMagick 7, Chrome; Codex CLI for scenes (optional) |
+| [md-to-dashboard](docs/md-to-dashboard.md) | Turns a Markdown or Excel file into a section of a static dark-theme dashboard: KPI strip, Chart.js charts, sources, Cmd+K search. No build step. | Python 3 (+ `openpyxl` for .xlsx) |
+| [mcp-app-kickstart](docs/mcp-app-kickstart.md) | Takes a rough idea for an MCP App to a running project: at most 3 questions, scaffold with `create-mcp-use-app`, a PRD with three additive build steps, widget design direction. | Node, npm; companion skills `mcp-apps-builder` and `ui-ux-pro-max` |
+| [disk-cleanup](docs/disk-cleanup.md) | Weekly disk check for a developer Mac: caches, closed Claude Code scratchpads, growth since last week. Proposes, then deletes only what you pick. Has an unattended mode for scheduled runs. | macOS, bash |
+
+### Published separately
+
+| Skill | What it does | Install |
+|---|---|---|
+| [agentic-infra](https://github.com/francescofioredev/agentic-infra-claude-skill) | Knowledge base and linter for agentic AI architecture: 21 design patterns, ADR review, structured findings. | `npx skills add francescofioredev/agentic-infra-claude-skill` |
+| [coding-agent-sync](https://github.com/francescofioredev/coding-agent-sync) | One `agents.yaml` manifest generates the instruction files for every coding agent (`AGENTS.md`, `CLAUDE.md`, Cursor, Windsurf…) and detects drift. | `npx skills add francescofioredev/coding-agent-sync` |
+
+## Layout
+
+```
+skills/<name>/SKILL.md      instructions the agent loads when the skill triggers
+skills/<name>/references/   detail loaded on demand, phase by phase
+skills/<name>/scripts/      deterministic helpers the agent runs
+skills/<name>/assets/       templates and examples used in the output
+docs/<name>.md              human documentation: what, when, how, requirements
+```
+
+`scripts/validate.sh` checks every skill's frontmatter and runs in CI.
+
+## License
+
+[Apache-2.0](LICENSE).

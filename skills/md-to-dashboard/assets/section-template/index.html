@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{SECTION_TITLE}}</title>
+  <link rel="icon" type="image/svg+xml" href="../../shared/favicon.svg">
+  <link rel="shortcut icon" href="../../shared/favicon.svg">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../shared/base.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../../shared/global-search.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <script src="../../shared/global-search.js" defer></script>
+</head>
+<body>
+  <nav class="global-nav anim anim-1" aria-label="Dashboard navigation">
+    <a class="global-nav-home" href="../../index.html">Home</a>
+    <div class="global-nav-links">
+      {{NAV_LINKS}}
+    </div>
+  </nav>
+
+  <header class="hero anim anim-1">
+    <p class="eyebrow">{{EYEBROW_TEXT}}</p>
+    <h1 id="pageTitle">Signal Board</h1>
+    <p class="subtitle" id="pageSubtitle"></p>
+    <div class="meta-row">
+      <span id="periodMeta"></span>
+      <span class="dot">&bull;</span>
+      <span>Data-driven analysis</span>
+    </div>
+  </header>
+
+  <section class="kpi-section anim anim-2">
+    <div class="section-headline">
+      <h2 id="kpiTitle"></h2>
+      <p id="kpiSubtitle"></p>
+    </div>
+    <div class="kpi-strip" id="kpiStrip"></div>
+  </section>
+
+  <main id="sectionsRoot" class="sections-root anim anim-3"></main>
+
+  <footer class="anim anim-4">
+    <p id="methodNote"></p>
+    <a href="../../index.html" id="footerLinkLabel"></a>
+  </footer>
+
+  <div class="kpi-sources-modal" id="kpiSourcesModal" hidden>
+    <div class="kpi-sources-backdrop" data-close-modal="true"></div>
+    <section class="kpi-sources-dialog" role="dialog" aria-modal="true" aria-labelledby="kpiSourcesTitle">
+      <header class="kpi-sources-head">
+        <h3 id="kpiSourcesTitle">KPI Sources</h3>
+        <button type="button" class="kpi-sources-close" id="kpiSourcesClose" aria-label="Close source dialog">Close</button>
+      </header>
+      <p class="kpi-sources-kpi" id="kpiSourcesKpiLabel"></p>
+      <div class="kpi-sources-links" id="kpiSourcesLinks"></div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
