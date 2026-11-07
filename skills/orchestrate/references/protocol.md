@@ -1,0 +1,122 @@
+# fleet
+
+> Bundled copy. Here `bin/*` is `scripts/*` and `templates/wave/` is `assets/templates/wave/`. `registry/`, `programs/` and `templates/` live in the state repo at `$FLEET_ROOT`.
+
+Shared state for every coding-agent session you run: any Claude account, Codex, any machine. Git is the sync channel; GitHub push is the lock.
+
+Nothing secret lives here: no tokens, credentials, customer data or transcripts. No product code.
+
+## Layout
+
+```
+AGENTS.md                      this protocol (CLAUDE.md links here)
+roles/_common.md               rules every role follows
+roles/<name>.md                one role: Claude agent frontmatter + tool-neutral body
+skills/orchestrate/SKILL.md    the orchestrate skill; ~/.claude/skills/orchestrate links here
+bin/fleet                      registry and wave CLI (python3, stdlib only)
+bin/sync-agents                installs roles into ~/.claude/agents/
+registry/owners.json           area -> owning session
+registry/numbers/<repo>.json   numbered-resource reservations per repo
+programs/<program>/README.md   repos, overlay path, standing rules
+programs/<program>/decisions.md  program-wide decisions, dated, append-only
+programs/<program>/waves/<NN>-<slug>/
+  plan.md  state.md
+  briefs/_common.md  briefs/<lane>.md
+  reports/<lane>.md  handoff/<lane>.md  contracts/<lane>.md
+templates/wave/                files `fleet wave new` copies
+tests/                         CLI tests
+```
+
+## Identity
+
+A session id is `<host>/<tool>/<account>/<name>`, e.g. `laptop/claude/work/api-65`.
+
+- `host`: `FLEET_HOST`, else `hostname -s` lowercased.
+- `tool`: `FLEET_TOOL`, else `claude` when `CLAUDECODE` is set, `codex` when any `CODEX_` variable is set, else `cli`.
+- `account`: `FLEET_ACCOUNT`, else the directory name under `~/.claude-accounts/` that `CLAUDE_CONFIG_DIR` points into, else `default`.
+- `name`: `--as <name>`, else `FLEET_NAME`. Commands that write the registry require a name.
+
+## Registry
+
+`registry/owners.json`:
+
+```json
+{"areas": {"platform:services/connectors": {
+  "session": "laptop/claude/work/w7", "program": "platform", "since": "2026-10-17T09:00:00Z",
+  "heartbeat": "2026-10-17T11:00:00Z", "note": "wave 08 connectors"}}}
+```
+
+- An area is `<repo>` or `<repo>:<path-or-component>`. Two areas overlap when one is a prefix of the other at a `:` or `/` boundary.
+- A claim fails when an overlapping area belongs to another session whose heartbeat is newer than 12 h. An older claim can be taken with `--steal`, which records the previous owner in the note.
+
+`registry/numbers/<repo>.json`:
+
+```json
+{"pg": {"floor": 347, "reservations": [
+  {"n": 348, "by": "laptop/claude/work/w7", "ref": "PR#312", "at": "…", "state": "reserved"}]}}
+```
+
+- A kind is any short name: `pg`, `ch`, `padr`, `doc-page`.
+- `reserve` hands out the next contiguous block after `max(floor, highest non-released n)`.
+- States: `reserved`, then `used` once merged, or `released`.
+
+## Commands
+
+All commands print plain lines for scripts; `--json` prints JSON.
+
+| Command | Effect |
+|---|---|
+| `fleet sync` | `git pull --rebase --autostash` |
+| `fleet status [--as N]` | owners, this session's claims, unpushed commits |
+| `fleet claim <area> --as N [--program P] [--note T] [--steal]` | take an area |
+| `fleet release <area> --as N` | drop an area this session owns |
+| `fleet heartbeat --as N` | refresh every claim of this session |
+| `fleet owners [<prefix>]` | list claims |
+| `fleet reserve <repo> <kind> --count K --ref R --as N [--floor F]` | print K numbers, one per line |
+| `fleet use <repo> <kind> <n>… --as N` | mark numbers as merged |
+| `fleet free <repo> <kind> <n>… --as N` | release numbers |
+| `fleet numbers <repo> [<kind>]` | list reservations |
+| `fleet wave new <program> <slug>` | create the next `NN-slug` wave dir from templates, print its path |
+| `fleet wave current <program>` | print the newest wave dir |
+| `fleet decide <program> --as N -m <text>` | append a dated entry to the program's `decisions.md` |
+| `fleet checkpoint <program> [-m msg]` | commit and push everything under `programs/<program>/` |
+
+Exit codes: `0` ok, `2` conflict (area owned, race lost after retries), `3` usage, `4` git failure.
+
+## Write protocol
+
+Every registry write: `pull --rebase --autostash`, re-read, mutate, commit only the touched registry file, push. If the push is rejected, drop that commit, pull, and redo the mutation from fresh state, up to 5 times with backoff. A write exists only once the push succeeds.
+
+Wave files (briefs, reports, state) are edited freely and pushed with `fleet checkpoint` at checkpoints: wave launch, every ready line, handoff, wave end, pause.
+
+## Roles
+
+- Each `roles/<name>.md` starts with Claude Code agent frontmatter (`name`, `description`, `model`, `tools` or `disallowedTools`, optional `effort`, `color`).
+- The body is tool-neutral and has these sections in order:
+  1. `## Mission`
+  2. `## Inputs` — what the spawner passes.
+  3. `## Rules`
+  4. `## Procedure`
+  5. `## Output` — the report contract.
+  6. `## Stop`
+- Every role also follows `roles/_common.md`. `bin/sync-agents` writes `~/.claude/agents/<name>.md` as the role file followed by `_common.md`.
+- Codex reads this file through `~/.codex/AGENTS.md`. A Codex session acting in a role reads `roles/_common.md`, then `roles/<name>.md`.
+
+| Role | Model | Job |
+|---|---|---|
+| planner | sonnet | wave plan: hot files, numbers, human-only steps, baseline gates, ≤4 questions |
+| implementer | sonnet | one issue, one branch, one PR, stops at the ready line |
+| code-reviewer | sonnet (opus in full) | adversarial review of one PR at a pinned sha, read-only |
+| integrator | sonnet | merge queue: rebase, regenerate, renumber, gate, merge, push, clean up |
+| verifier | sonnet | preflight and post-merge acceptance, interaction checks, pass/fail with evidence |
+| ui-reviewer | sonnet (opus in full) | rendered pages against reference components, content rules, must-keep list |
+| doc-writer | sonnet | PADRs, design docs, spec pages, applying accepted decisions |
+| ops | opus | credentialed, destructive or console work, plan first |
+| tracker-writer | sonnet | issue writes from an approved list |
+| researcher | sonnet | sourced answers to one question |
+
+## Rules for this repo
+
+- English. Commits are imperative, under 72 characters.
+- Never commit secrets or anything copied from a transcript.
+- Keep `registry/` writes to the CLI; never hand-edit them while sessions are live.
