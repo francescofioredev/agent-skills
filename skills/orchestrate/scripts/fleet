@@ -1,0 +1,770 @@
+#!/usr/bin/env python3
+"""fleet: shared registry and wave CLI. Protocol: AGENTS.md at the repo root."""
+
+import argparse
+import datetime as dt
+import fcntl
+import json
+import os
+import random
+import re
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+EXIT_OK, EXIT_CONFLICT, EXIT_USAGE, EXIT_GIT = 0, 2, 3, 4
+STALE_HOURS = 12
+RETRIES = 5
+SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+WAVE_DIR = re.compile(r"^(\d+)-(.+)$")
+
+
+class FleetError(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+        self.msg = msg
+
+
+def root_dir():
+    env = os.environ.get("FLEET_ROOT")
+    if env:
+        return Path(env).expanduser().resolve()
+    return Path(__file__).resolve().parent.parent
+
+
+def now():
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+
+
+def iso(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_iso(s):
+    try:
+        return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def is_stale(entry, at=None):
+    hb = parse_iso(entry.get("heartbeat") or entry.get("since"))
+    if hb is None:
+        return True
+    return (at or now()) - hb > dt.timedelta(hours=STALE_HOURS)
+
+
+# identity
+
+def host_part():
+    h = os.environ.get("FLEET_HOST")
+    if not h:
+        try:
+            h = subprocess.run(["hostname", "-s"], capture_output=True, text=True).stdout.strip()
+        except OSError:
+            h = ""
+        h = h or socket.gethostname().split(".")[0]
+    return h.lower()
+
+
+def tool_part():
+    t = os.environ.get("FLEET_TOOL")
+    if t:
+        return t
+    if os.environ.get("CLAUDECODE"):
+        return "claude"
+    if any(k.startswith("CODEX_") for k in os.environ):
+        return "codex"
+    return "cli"
+
+
+def account_part():
+    a = os.environ.get("FLEET_ACCOUNT")
+    if a:
+        return a
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    if cfg:
+        base = (Path.home() / ".claude-accounts").resolve()
+        try:
+            rel = Path(cfg).expanduser().resolve().relative_to(base)
+            if rel.parts:
+                return rel.parts[0]
+        except ValueError:
+            pass
+    return "default"
+
+
+def session_prefix():
+    return "%s/%s/%s" % (host_part(), tool_part(), account_part())
+
+
+def session_id(name, required=True):
+    name = name or os.environ.get("FLEET_NAME")
+    if not name:
+        if required:
+            raise FleetError(EXIT_USAGE, "a session name is required: pass --as <name> or set FLEET_NAME")
+        return None
+    if "/" in name or not name.strip():
+        raise FleetError(EXIT_USAGE, "invalid name %r: no slashes" % name)
+    return "%s/%s" % (session_prefix(), name)
+
+
+# git
+
+def git_env():
+    env = dict(os.environ)
+    for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"):
+        env.pop(k, None)
+    return env
+
+
+class Repo:
+    def __init__(self, root):
+        self.root = root
+        if not (root / ".git").exists():
+            raise FleetError(EXIT_USAGE, "%s is not a git checkout (set FLEET_ROOT)" % root)
+        self._remote = None
+        self._remote_known = False
+
+    def git(self, *args, check=True):
+        p = subprocess.run(["git", "-C", str(self.root)] + list(args),
+                           capture_output=True, text=True, env=git_env())
+        if check and p.returncode != 0:
+            raise FleetError(EXIT_GIT, "git %s failed: %s" % (" ".join(args), (p.stderr or p.stdout).strip()))
+        return p
+
+    def out(self, *args):
+        return self.git(*args).stdout.strip()
+
+    def branch(self):
+        p = self.git("symbolic-ref", "--short", "HEAD", check=False)
+        if p.returncode != 0:
+            raise FleetError(EXIT_GIT, "detached HEAD in %s" % self.root)
+        return p.stdout.strip()
+
+    def remote(self):
+        if not self._remote_known:
+            remotes = self.out("remote").split()
+            configured = self.git("config", "branch.%s.remote" % self.branch(), check=False).stdout.strip()
+            if configured in remotes:
+                self._remote = configured
+            elif "origin" in remotes:
+                self._remote = "origin"
+            else:
+                self._remote = remotes[0] if remotes else None
+            self._remote_known = True
+        return self._remote
+
+    def has_head(self):
+        return self.git("rev-parse", "--verify", "-q", "HEAD", check=False).returncode == 0
+
+    def head(self):
+        return self.out("rev-parse", "HEAD") if self.has_head() else None
+
+    def remote_ref(self):
+        return "refs/remotes/%s/%s" % (self.remote(), self.branch())
+
+    def remote_tip(self):
+        p = self.git("rev-parse", "--verify", "-q", self.remote_ref(), check=False)
+        return p.stdout.strip() if p.returncode == 0 else None
+
+    def git_dir(self):
+        d = Path(self.out("rev-parse", "--git-dir"))
+        return d if d.is_absolute() else self.root / d
+
+    def pull(self):
+        r = self.remote()
+        if not r:
+            return False
+        self.git("fetch", "-q", r)
+        if self.remote_tip() is None:
+            return True
+        if not self.has_head():
+            self.git("pull", "-q", r, self.branch())
+            return True
+        p = self.git("pull", "-q", "--rebase", "--autostash", r, self.branch(), check=False)
+        if p.returncode != 0:
+            self.git("rebase", "--abort", check=False)
+            raise FleetError(EXIT_GIT, "pull --rebase failed: %s" % (p.stderr or p.stdout).strip())
+        unmerged = self.out("diff", "--name-only", "--diff-filter=U")
+        if unmerged:
+            raise FleetError(EXIT_GIT, "autostash left conflicts, resolve by hand: %s" % unmerged.replace("\n", " "))
+        return True
+
+    def push(self):
+        """False when the remote moved under us; any other failure raises."""
+        r = self.remote()
+        before = self.remote_tip()
+        p = self.git("push", "-q", "-u", r, "HEAD:refs/heads/%s" % self.branch(), check=False)
+        if p.returncode == 0:
+            return True
+        self.git("fetch", "-q", r, check=False)
+        if self.remote_tip() != before:
+            return False
+        raise FleetError(EXIT_GIT, "push failed: %s" % (p.stderr or p.stdout).strip())
+
+    def commit_paths(self, paths, msg):
+        rels = [str(Path(p).resolve().relative_to(self.root)) for p in paths]
+        self.git("add", "-A", "--", *rels)
+        staged = self.git("diff", "--cached", "--quiet", "--", *rels, check=False).returncode != 0
+        if not staged:
+            return False
+        self.git("commit", "-q", "-m", msg, "--", *rels)
+        return True
+
+    def drop_commit(self, paths, had_head):
+        if had_head:
+            self.git("reset", "-q", "--soft", "HEAD~1")
+        else:
+            self.git("update-ref", "-d", "HEAD")
+        for p in paths:
+            rel = str(Path(p).resolve().relative_to(self.root))
+            self.git("reset", "-q", "--", rel, check=False)
+            if self.has_head() and self.git("cat-file", "-e", "HEAD:%s" % rel, check=False).returncode == 0:
+                self.git("checkout", "-q", "HEAD", "--", rel)
+            elif Path(p).exists():
+                Path(p).unlink()
+
+    def unpushed(self):
+        if not self.has_head():
+            return []
+        r = self.remote()
+        rng = "HEAD" if not r or self.remote_tip() is None else "%s..HEAD" % self.remote_ref()
+        out = self.out("log", "--format=%h %s", rng)
+        return [l for l in out.splitlines() if l]
+
+
+class Lock:
+    def __init__(self, repo):
+        self.path = repo.git_dir() / "fleet.lock"
+
+    def __enter__(self):
+        self.f = open(self.path, "w")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *a):
+        fcntl.flock(self.f, fcntl.LOCK_UN)
+        self.f.close()
+
+
+def warn(msg):
+    print("warning: " + msg, file=sys.stderr)
+
+
+def fresh(repo):
+    with Lock(repo):
+        try:
+            return repo.pull()
+        except FleetError as e:
+            warn("could not pull; showing local state: %s" % e.msg)
+            return False
+
+
+def transact(repo, path, mutate, msg_fn):
+    """Pull, re-read, mutate, commit only `path`, push; redo from fresh state on rejection."""
+    path = Path(path)
+    with Lock(repo):
+        for attempt in range(RETRIES + 1):
+            if attempt:
+                time.sleep(0.2 * (2 ** (attempt - 1)) + random.random() * 0.2)
+            online = repo.pull()
+            state = load_json(path)
+            new_state, result = mutate(state)
+            if new_state is None:
+                return result
+            had_head = repo.has_head()
+            write_file(path, new_state)
+            if not repo.commit_paths([path], msg_fn(result)):
+                return result
+            if not online:
+                warn("no remote configured; committed locally only")
+                return result
+            if repo.push():
+                return result
+            repo.drop_commit([path], had_head)
+        raise FleetError(EXIT_CONFLICT, "race lost after %d retries; nothing written" % RETRIES)
+
+
+def load_json(path):
+    path = Path(path)
+    if path.suffix != ".json":
+        return path.read_text() if path.exists() else None
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text())
+    except ValueError as e:
+        raise FleetError(EXIT_GIT, "%s is not valid JSON: %s" % (path, e))
+
+
+def write_file(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = data if isinstance(data, str) else json.dumps(data, indent=2, sort_keys=True) + "\n"
+    path.write_text(text)
+
+
+def short(msg):
+    return msg if len(msg) <= 72 else msg[:69] + "..."
+
+
+# areas
+
+def norm_area(a):
+    a = a.strip().rstrip("/")
+    repo = a.split(":", 1)[0]
+    if not a or not SAFE.match(repo):
+        raise FleetError(EXIT_USAGE, "invalid area %r: expected <repo> or <repo>:<path>" % a)
+    return a
+
+
+def overlaps(a, b):
+    if a == b:
+        return True
+    lo, hi = (a, b) if len(a) < len(b) else (b, a)
+    return hi.startswith(lo) and hi[len(lo)] in ":/"
+
+
+# output
+
+class Out:
+    def __init__(self, as_json):
+        self.as_json = as_json
+
+    def emit(self, obj, lines):
+        if self.as_json:
+            print(json.dumps(obj, indent=2, sort_keys=True))
+        else:
+            for l in lines:
+                print(l)
+
+
+def owner_rows(areas, prefix=None, at=None):
+    rows = []
+    for area in sorted(areas):
+        if prefix and not area.startswith(prefix):
+            continue
+        e = dict(areas[area])
+        e["area"] = area
+        e["stale"] = is_stale(e, at)
+        rows.append(e)
+    return rows
+
+
+def owner_line(r):
+    return "\t".join([r["area"], r.get("session", ""), r.get("program") or "-", r.get("heartbeat", ""),
+                      "stale" if r["stale"] else "live", r.get("note") or ""])
+
+
+# commands
+
+def cmd_sync(repo, args, out):
+    with Lock(repo):
+        pulled = repo.pull()
+    if not pulled:
+        warn("no remote configured; nothing to pull")
+    out.emit({"pulled": pulled, "head": repo.head()}, ["pulled" if pulled else "no remote"])
+
+
+def owners_path(repo):
+    return repo.root / "registry" / "owners.json"
+
+
+def cmd_status(repo, args, out):
+    sid = session_id(args.name, required=False)
+    fresh(repo)
+    rows = owner_rows(load_json(owners_path(repo)).get("areas", {}))
+    mine = [r for r in rows if sid and r.get("session") == sid]
+    unpushed = repo.unpushed()
+    obj = {"session": sid or session_prefix() + "/<name>", "remote": repo.remote(),
+           "owners": rows, "mine": mine, "unpushed": unpushed}
+    lines = ["session\t%s" % obj["session"], "remote\t%s" % (repo.remote() or "none")]
+    lines += ["owner\t" + owner_line(r) for r in rows]
+    lines += ["mine\t%s" % r["area"] for r in mine]
+    lines += ["unpushed\t%s" % u for u in unpushed]
+    out.emit(obj, lines)
+
+
+def cmd_claim(repo, args, out):
+    sid = session_id(args.name)
+    area = norm_area(args.area)
+
+    def mutate(state):
+        areas = state.setdefault("areas", {})
+        t = now()
+        stolen = []
+        for other in sorted(areas):
+            e = areas[other]
+            if e.get("session") == sid or not overlaps(other, area):
+                continue
+            if not is_stale(e, t):
+                raise FleetError(EXIT_CONFLICT, "%s is owned by %s (heartbeat %s, note: %s)"
+                                 % (other, e.get("session"), e.get("heartbeat"), e.get("note") or "-"))
+            if not args.steal:
+                raise FleetError(EXIT_CONFLICT, "%s is held by %s with a stale heartbeat %s; pass --steal"
+                                 % (other, e.get("session"), e.get("heartbeat")))
+            stolen.append({"area": other, "session": e.get("session"), "heartbeat": e.get("heartbeat")})
+        for s in stolen:
+            del areas[s["area"]]
+        prev = areas.get(area, {})
+        note = args.note if args.note is not None else prev.get("note", "")
+        if stolen:
+            tag = "stole from " + ", ".join("%s (%s, heartbeat %s)" % (s["session"], s["area"], s["heartbeat"])
+                                            for s in stolen)
+            note = "%s; %s" % (note, tag) if note else tag
+        entry = {"session": sid, "program": args.program or prev.get("program", ""),
+                 "since": prev.get("since") or iso(t), "heartbeat": iso(t), "note": note}
+        areas[area] = entry
+        return state, dict(entry, area=area, stolen=stolen)
+
+    res = transact(repo, owners_path(repo), mutate, lambda r: short("Claim %s for %s" % (area, args.name or os.environ.get("FLEET_NAME"))))
+    out.emit(res, ["claimed\t%s\t%s" % (area, sid)] + ["stole\t%s\t%s" % (s["area"], s["session"]) for s in res["stolen"]])
+
+
+def cmd_release(repo, args, out):
+    sid = session_id(args.name)
+    area = norm_area(args.area)
+
+    def mutate(state):
+        areas = state.get("areas", {})
+        e = areas.get(area)
+        if e is None:
+            return None, {"area": area, "released": False}
+        if e.get("session") != sid:
+            raise FleetError(EXIT_CONFLICT, "%s is owned by %s, not %s" % (area, e.get("session"), sid))
+        del areas[area]
+        return state, {"area": area, "released": True}
+
+    res = transact(repo, owners_path(repo), mutate, lambda r: short("Release %s" % area))
+    if not res["released"]:
+        warn("%s was not claimed" % area)
+    out.emit(res, ["%s\t%s" % ("released" if res["released"] else "not-claimed", area)])
+
+
+def cmd_heartbeat(repo, args, out):
+    sid = session_id(args.name)
+
+    def mutate(state):
+        areas = state.get("areas", {})
+        mine = sorted(a for a, e in areas.items() if e.get("session") == sid)
+        if not mine:
+            return None, {"session": sid, "areas": []}
+        t = iso(now())
+        for a in mine:
+            areas[a]["heartbeat"] = t
+        return state, {"session": sid, "areas": mine, "heartbeat": t}
+
+    res = transact(repo, owners_path(repo), mutate, lambda r: short("Heartbeat %s" % sid))
+    if not res["areas"]:
+        warn("%s holds no claims" % sid)
+    out.emit(res, ["heartbeat\t%s" % a for a in res["areas"]])
+
+
+def cmd_owners(repo, args, out):
+    fresh(repo)
+    rows = owner_rows(load_json(owners_path(repo)).get("areas", {}), args.prefix)
+    out.emit({"areas": rows}, [owner_line(r) for r in rows])
+
+
+def numbers_path(repo, name):
+    if not SAFE.match(name):
+        raise FleetError(EXIT_USAGE, "invalid repo name %r" % name)
+    return repo.root / "registry" / "numbers" / ("%s.json" % name)
+
+
+def check_kind(kind):
+    if not SAFE.match(kind):
+        raise FleetError(EXIT_USAGE, "invalid kind %r" % kind)
+
+
+def cmd_reserve(repo, args, out):
+    sid = session_id(args.name)
+    check_kind(args.kind)
+    if args.count < 1:
+        raise FleetError(EXIT_USAGE, "--count must be at least 1")
+
+    def mutate(state):
+        k = state.setdefault(args.kind, {"floor": 0, "reservations": []})
+        k.setdefault("reservations", [])
+        k["floor"] = max(int(k.get("floor", 0)), args.floor if args.floor is not None else 0)
+        live = [int(r["n"]) for r in k["reservations"] if r.get("state") != "released"]
+        base = max([k["floor"]] + live)
+        nums = list(range(base + 1, base + 1 + args.count))
+        t = iso(now())
+        for n in nums:
+            k["reservations"].append({"n": n, "by": sid, "ref": args.ref, "at": t, "state": "reserved"})
+        k["reservations"].sort(key=lambda r: (int(r["n"]), r.get("at", "")))
+        return state, {"repo": args.repo, "kind": args.kind, "numbers": nums, "ref": args.ref, "by": sid}
+
+    def msg(r):
+        n = r["numbers"]
+        span = str(n[0]) if len(n) == 1 else "%d-%d" % (n[0], n[-1])
+        return short("Reserve %s %s %s for %s" % (args.repo, args.kind, span, args.ref))
+
+    res = transact(repo, numbers_path(repo, args.repo), mutate, msg)
+    out.emit(res, [str(n) for n in res["numbers"]])
+
+
+def set_number_state(repo, args, out, target):
+    sid = session_id(args.name)
+    check_kind(args.kind)
+    nums = args.n
+
+    def mutate(state):
+        k = state.get(args.kind)
+        if not k:
+            raise FleetError(EXIT_USAGE, "no %s numbers recorded for %s" % (args.kind, args.repo))
+        changed = []
+        t = iso(now())
+        for n in nums:
+            entries = [r for r in k.get("reservations", []) if int(r["n"]) == n]
+            live = [r for r in entries if r.get("state") != "released"]
+            if not entries:
+                raise FleetError(EXIT_USAGE, "%s %s %d was never reserved" % (args.repo, args.kind, n))
+            if not live:
+                if target == "released":
+                    continue
+                raise FleetError(EXIT_CONFLICT, "%s %s %d was released; reserve again" % (args.repo, args.kind, n))
+            for r in live:
+                if r.get("state") != target:
+                    r["state"] = target
+                    r["updated"] = t
+                    r["updated_by"] = sid
+                    changed.append(n)
+        if not changed:
+            return None, {"repo": args.repo, "kind": args.kind, "numbers": [], "state": target}
+        return state, {"repo": args.repo, "kind": args.kind, "numbers": sorted(set(changed)), "state": target}
+
+    verb = "Mark used" if target == "used" else "Free"
+    res = transact(repo, numbers_path(repo, args.repo), mutate,
+                   lambda r: short("%s %s %s %s" % (verb, args.repo, args.kind, " ".join(map(str, r["numbers"])))))
+    out.emit(res, ["%s\t%d" % (target, n) for n in res["numbers"]])
+
+
+def cmd_use(repo, args, out):
+    set_number_state(repo, args, out, "used")
+
+
+def cmd_free(repo, args, out):
+    set_number_state(repo, args, out, "released")
+
+
+def cmd_numbers(repo, args, out):
+    fresh(repo)
+    state = load_json(numbers_path(repo, args.repo))
+    if args.kind:
+        check_kind(args.kind)
+        state = {args.kind: state[args.kind]} if args.kind in state else {}
+    lines = []
+    for kind in sorted(state):
+        k = state[kind]
+        for r in k.get("reservations", []):
+            lines.append("\t".join([kind, str(r["n"]), r.get("state", ""), r.get("by", ""),
+                                    r.get("ref", ""), r.get("at", "")]))
+    out.emit(state, lines)
+
+
+def program_dir(repo, program):
+    if not SAFE.match(program):
+        raise FleetError(EXIT_USAGE, "invalid program %r" % program)
+    return repo.root / "programs" / program
+
+
+def waves(repo, program):
+    d = program_dir(repo, program) / "waves"
+    found = []
+    if d.is_dir():
+        for p in d.iterdir():
+            m = WAVE_DIR.match(p.name)
+            if p.is_dir() and m:
+                found.append((int(m.group(1)), p))
+    return sorted(found)
+
+
+def decisions_header(program):
+    return "# %s decisions\n\nDated, append-only. Add entries with `fleet decide`.\n\n" % program
+
+
+def cmd_wave_new(repo, args, out):
+    if not SLUG.match(args.slug):
+        raise FleetError(EXIT_USAGE, "invalid slug %r: lowercase letters, digits, dashes" % args.slug)
+    pdir = program_dir(repo, args.program)
+    if not fresh(repo):
+        warn("numbering from the local tree")
+    existing = waves(repo, args.program)
+    num = (existing[-1][0] + 1) if existing else 1
+    wave = "%02d-%s" % (num, args.slug)
+    dest = pdir / "waves" / wave
+    tmpl = repo.root / "templates" / "wave"
+    if not tmpl.is_dir():
+        raise FleetError(EXIT_USAGE, "missing templates at %s" % tmpl)
+    subs = {"{{program}}": args.program, "{{wave}}": wave, "{{date}}": now().strftime("%Y-%m-%d")}
+    for src in sorted(tmpl.rglob("*")):
+        if src.is_dir() or src.name == ".DS_Store":
+            continue
+        rel = src.relative_to(tmpl)
+        if rel.as_posix() == "briefs/lane.md":
+            rel = Path("briefs/_lane.md")
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        text = src.read_text()
+        for k, v in subs.items():
+            text = text.replace(k, v)
+        target.write_text(text)
+    for sub in ("reports", "handoff", "contracts", "scratch"):
+        (dest / sub).mkdir(parents=True, exist_ok=True)
+        (dest / sub / ".gitkeep").touch()
+    dec = pdir / "decisions.md"
+    if not dec.exists():
+        dec.write_text(decisions_header(args.program))
+    out.emit({"path": str(dest), "wave": wave, "number": num}, [str(dest)])
+
+
+def cmd_wave_current(repo, args, out):
+    fresh(repo)
+    found = waves(repo, args.program)
+    if not found:
+        raise FleetError(EXIT_USAGE, "no waves under %s" % (program_dir(repo, args.program) / "waves"))
+    num, path = found[-1]
+    out.emit({"path": str(path), "wave": path.name, "number": num}, [str(path)])
+
+
+def cmd_decide(repo, args, out):
+    sid = session_id(args.name)
+    text = args.message.strip()
+    if not text:
+        raise FleetError(EXIT_USAGE, "-m text is empty")
+    path = program_dir(repo, args.program) / "decisions.md"
+
+    def mutate(current):
+        t = now()
+        body = text.replace("\n", "\n  ")
+        entry = "- %s · %s · %s\n" % (t.strftime("%Y-%m-%d %H:%MZ"), sid, body)
+        base = current if current else decisions_header(args.program)
+        if not base.endswith("\n"):
+            base += "\n"
+        return base + entry, {"file": str(path), "entry": entry.rstrip("\n"), "session": sid}
+
+    res = transact(repo, path, mutate, lambda r: short("Record %s decision: %s" % (args.program, text.splitlines()[0])))
+    out.emit(res, [res["entry"]])
+
+
+def cmd_checkpoint(repo, args, out):
+    pdir = program_dir(repo, args.program)
+    if not pdir.is_dir():
+        raise FleetError(EXIT_USAGE, "no program dir %s" % pdir)
+    msg = short(args.message or "Checkpoint %s" % args.program)
+    with Lock(repo):
+        repo.pull()
+        committed = repo.commit_paths([pdir], msg)
+        if not repo.remote():
+            if committed:
+                warn("no remote configured; committed locally only")
+            out.emit({"committed": committed, "pushed": False, "head": repo.head()},
+                     ["committed" if committed else "nothing to commit"])
+            return
+        for attempt in range(RETRIES + 1):
+            if attempt:
+                time.sleep(0.2 * (2 ** (attempt - 1)) + random.random() * 0.2)
+            repo.pull()
+            if not repo.unpushed():
+                out.emit({"committed": committed, "pushed": False, "head": repo.head()}, ["nothing to push"])
+                return
+            if repo.push():
+                out.emit({"committed": committed, "pushed": True, "head": repo.head()},
+                         ["pushed\t%s" % repo.head()])
+                return
+        raise FleetError(EXIT_CONFLICT, "push kept losing the race after %d retries" % RETRIES)
+
+
+# argument parsing
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print("%s: error: %s" % (self.prog, message), file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+
+
+def build_parser():
+    common = Parser(add_help=False)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print JSON")
+    named = Parser(add_help=False)
+    named.add_argument("--as", dest="name", metavar="N", help="session name (else FLEET_NAME)")
+
+    p = Parser(prog="fleet", description="Registry and wave CLI for the fleet repo. See AGENTS.md.",
+               epilog="Exit codes: 0 ok, 2 conflict, 3 usage, 4 git failure. FLEET_ROOT overrides the repo.")
+    p.add_argument("--json", action="store_true", default=False, help="print JSON")
+    sub = p.add_subparsers(dest="cmd", metavar="<command>", parser_class=Parser)
+    sub.required = True
+
+    def add(name, fn, helptext, parents=(common,)):
+        sp = sub.add_parser(name, parents=list(parents), help=helptext, description=helptext)
+        sp.set_defaults(fn=fn)
+        return sp
+
+    add("sync", cmd_sync, "git pull --rebase --autostash")
+    add("status", cmd_status, "owners, this session's claims, unpushed commits", (common, named))
+    sp = add("claim", cmd_claim, "take an area", (common, named))
+    sp.add_argument("area")
+    sp.add_argument("--program", metavar="P")
+    sp.add_argument("--note", metavar="T")
+    sp.add_argument("--steal", action="store_true", help="take over a claim whose heartbeat is older than 12 h")
+    sp = add("release", cmd_release, "drop an area this session owns", (common, named))
+    sp.add_argument("area")
+    add("heartbeat", cmd_heartbeat, "refresh every claim of this session", (common, named))
+    sp = add("owners", cmd_owners, "list claims")
+    sp.add_argument("prefix", nargs="?")
+    sp = add("reserve", cmd_reserve, "reserve the next contiguous numbers", (common, named))
+    sp.add_argument("repo")
+    sp.add_argument("kind")
+    sp.add_argument("--count", type=int, default=1, metavar="K")
+    sp.add_argument("--ref", required=True, metavar="R")
+    sp.add_argument("--floor", type=int, metavar="F")
+    for name, fn, h in (("use", cmd_use, "mark numbers as merged"), ("free", cmd_free, "release numbers")):
+        sp = add(name, fn, h, (common, named))
+        sp.add_argument("repo")
+        sp.add_argument("kind")
+        sp.add_argument("n", type=int, nargs="+")
+    sp = add("numbers", cmd_numbers, "list reservations")
+    sp.add_argument("repo")
+    sp.add_argument("kind", nargs="?")
+    wp = sub.add_parser("wave", help="wave directories", description="wave directories")
+    wsub = wp.add_subparsers(dest="wcmd", metavar="<new|current>", parser_class=Parser)
+    wsub.required = True
+    sp = wsub.add_parser("new", parents=[common], help="create the next NN-slug wave dir, print its path")
+    sp.add_argument("program")
+    sp.add_argument("slug")
+    sp.set_defaults(fn=cmd_wave_new)
+    sp = wsub.add_parser("current", parents=[common], help="print the newest wave dir")
+    sp.add_argument("program")
+    sp.set_defaults(fn=cmd_wave_current)
+    sp = add("decide", cmd_decide, "append a dated entry to the program's decisions.md", (common, named))
+    sp.add_argument("program")
+    sp.add_argument("-m", dest="message", required=True, metavar="TEXT")
+    sp = add("checkpoint", cmd_checkpoint, "commit and push everything under programs/<program>/")
+    sp.add_argument("program")
+    sp.add_argument("-m", dest="message", metavar="MSG")
+    return p
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    out = Out(args.json)
+    try:
+        repo = Repo(root_dir())
+        args.fn(repo, args, out)
+        return EXIT_OK
+    except FleetError as e:
+        print("fleet: " + e.msg, file=sys.stderr)
+        if args.json:
+            print(json.dumps({"error": e.msg, "code": e.code}))
+        return e.code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

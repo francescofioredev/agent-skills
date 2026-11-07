@@ -25,6 +25,7 @@ Without `-g` the skill goes into the current project. Remove one with `npx skill
 | [md-to-dashboard](docs/md-to-dashboard.md) | Turns a Markdown or Excel file into a section of a static dark-theme dashboard: KPI strip, Chart.js charts, sources, Cmd+K search. No build step. | Python 3 (+ `openpyxl` for .xlsx) |
 | [mcp-app-kickstart](docs/mcp-app-kickstart.md) | Takes a rough idea for an MCP App to a running project: at most 3 questions, scaffold with `create-mcp-use-app`, a PRD with three additive build steps, widget design direction. | Node, npm; companion skills `mcp-apps-builder` and `ui-ux-pro-max` |
 | [disk-cleanup](docs/disk-cleanup.md) | Weekly disk check for a developer Mac: caches, closed Claude Code scratchpads, growth since last week. Proposes, then deletes only what you pick. Has an unattended mode for scheduled runs. | macOS, bash |
+| [orchestrate](docs/orchestrate.md) | Runs multi-part work as an orchestrator over parallel subagent lanes: role agents, a git-backed state repo for claims and numbers, tiered questions, and a `lean` or `full` profile so review cost matches the stakes. | Claude Code, Python 3, git, `gh` |
 
 ### Published separately
 
