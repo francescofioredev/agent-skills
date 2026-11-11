@@ -34,6 +34,20 @@ Without `-g` the skill goes into the current project. Remove one with `npx skill
 | [agentic-infra](https://github.com/francescofioredev/agentic-infra-claude-skill) | Knowledge base and linter for agentic AI architecture: 21 design patterns, ADR review, structured findings. | `npx skills add francescofioredev/agentic-infra-claude-skill` |
 | [coding-agent-sync](https://github.com/francescofioredev/coding-agent-sync) | One `agents.yaml` manifest generates the instruction files for every coding agent (`AGENTS.md`, `CLAUDE.md`, Cursor, Windsurf…) and detects drift. | `npx skills add francescofioredev/coding-agent-sync` |
 
+## Which skill when
+
+| Situation | Skill |
+|---|---|
+| Disk is full or low on a dev Mac | disk-cleanup |
+| New brand, or a refresh that must keep what people recognise | brand-identity |
+| Work with two or more independent parts you want run in parallel | orchestrate |
+| Data in Markdown or Excel that should become a shareable page | md-to-dashboard |
+| A rough idea for an MCP App, nothing built yet | mcp-app-kickstart |
+| Reviewing an agentic architecture design | agentic-infra |
+| One instruction source for several coding agents | coding-agent-sync |
+
+Each doc has a "When not to use it" section; read it before committing to a skill.
+
 ## Layout
 
 ```

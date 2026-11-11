@@ -6,6 +6,27 @@ Runs a task as an orchestrator over parallel subagent lanes. You talk to one ses
 npx skills add francescofioredev/agent-skills --skill orchestrate -g
 ```
 
+## Why use it
+
+One long session does everything in sequence and fills its context. Hand-run parallel sessions are fast but you become the coordinator: briefs, worktrees, who owns which files, merge order. This skill makes that coordination its job. Each lane gets a brief with the files it owns and what it must keep. Claims stop two sessions editing the same area. Final numbers (migrations, ADRs) are assigned once at merge. It brings you only the questions the docs cannot settle.
+
+It started as a written-down version of the manual approach: decide which phases can run in parallel, one subagent per phase, a worktree each.
+
+## When not to use it
+
+- **Small or sequential work.** Every spawn costs about 30k tokens before it does anything. Two independent parts is the floor; for one part, work in one session.
+- **Cost.** An early version spent more on orchestration and review than on code: in one day, 22% of spend was code, 32% reviews, 28% the orchestrator. Context re-reads were 58%. Now `lean` is the default (Sonnet lanes, one review per wave, 2-5 lanes) and `full` is for code that touches production, money or credentials. Gate 0 asks which one applies.
+- **Permission prompts.** Lanes used to ask you to add allow rules before a wave. They no longer do; they run in the session's permission mode and report a refused action as a command for you. Mixed modes between peer sessions still hold messages until approved, so keep them aligned.
+- **Session limits.** A wave can hit the account's usage window. The skill pauses lanes above 95% and writes `state.md`, but a large wave can still stop you for the week.
+- **Small personal projects.** The fleet state repo can be more overhead than help there. A repo overlay can also force `full`, which costs more.
+
+## In practice
+
+- **Developer tool, Oct 2026.** Six PRs merged by the lead in one morning, with a verifier pass after each. The acceptance run copied 3,239 files with 0 failed.
+- **Agent project, Oct-Nov 2026.** One wave produced 40 lane reports; work packages merged at a green local check because CI minutes were limited.
+- **Product repo, Nov 2026.** Nine PRs merged, one flake fixed, one ADR written; an experiment cost about $5 of a $9 budget.
+- **Website launch, Nov 2026.** Two lanes, production live, 26 of 26 checks passing.
+
 ## When it triggers
 
 Any task with two or more independent parts, `/orchestrate`, and phrases such as "in parallel", "lanes", "subagents", and the Italian "in parallelo", "orchestra", "fallo in autonomia".
