@@ -6,6 +6,26 @@ Creates, refreshes or extends a brand identity the way identity designers work. 
 npx skills add francescofioredev/agent-skills --skill brand-identity -g
 ```
 
+## Why use it
+
+Plain prompting, or a UI skill such as `frontend-design` or `ui-ux-pro-max`, goes from "make me a brand" to a palette and a font in one step. The result sits near the category average. This skill makes you write a brief with sacred facts, audit real competitors and choose between three territories first. The visual system then has to trace back to one of those.
+
+It also measures instead of judging by eye. Contrast comes from `palette.mjs check`, small-size legibility from `logo-sheet.sh`, and the review has pass/fail gates. Use a UI skill when you only need a page styled; use this one when the identity itself has to be defended.
+
+## When not to use it
+
+- **You only need a palette or a page.** Seven phases is heavy for that.
+- **The owner has fixed parts of the brand.** In a Refresh the skill still pushes changes. In one session it put a logo-change page on the canvas after the user had said the logo stays, and it proposed dropping a motif the owner wanted to keep. State what is frozen in the first message; Refresh treats it as a sacred fact, but check the territories against it.
+- **It was installed mid-session.** The agent may not load it. Start a new session, or ask it to read `SKILL.md` first.
+- **You need legal or human proof.** Trademark clearance, recognition tests, print proofs and font licences stay with you.
+
+## In practice
+
+- **Holiday-apartment business, Nov 2026, Refresh.** Brief, audit of 12 category and 5 adjacent brands (screenshotted), three territories.
+- **Same project, review phase.** Gates G1-G3 passed, 22/28. G1 caught two failing contrast pairs (olive text at 3.97:1, apartment colours on stone at 4.06-4.35:1) and turned them into usage rules. G2 found the 16 px favicon weak.
+- **Same project, tokens.** 116 DTCG tokens, 0 broken aliases. The consistency check folded about 40 font sizes and about 30 one-off hex values into the tokens.
+- Before the skill, the same project had two rounds of design directions by plain prompting, without gates.
+
 ## When it triggers
 
 Requests to create or redo a brand, logo, visual identity, brand guidelines, colour palette, brand typography or design tokens, or a design phase that needs a brand system before pages are built. It also triggers on Italian phrasing ("identità visiva", "palette colori", "logo nuovo").

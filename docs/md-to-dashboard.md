@@ -6,6 +6,20 @@ Turns a Markdown or Excel file into an interactive section of a static dashboard
 npx skills add francescofioredev/agent-skills --skill md-to-dashboard
 ```
 
+## Why use it
+
+A BI tool or a notebook gives you more power, but you must load the data, build the charts and host the result. This skill gives you a folder of plain HTML you can open or push to any static host. The output is data only (`metrics.json` per section), so you can edit numbers by hand later. Every KPI carries a source link, and chart types follow rules from the data shape instead of taste.
+
+Plain prompting can produce a one-off chart page too, but each run invents its own layout. Here every section shares one renderer and one design system, so a second and third section match the first.
+
+## When not to use it
+
+- **Live or large data.** It renders what is in the JSON. There is no refresh, no query layer and no filtering beyond the Cmd+K search.
+- **Light theme or heavy branding.** The theme is dark and set in `references/design-system.md`. Changing it means editing the CSS.
+- **Dashboards that need interactivity** (drill-down, cross-filtering, user input). Use a BI tool.
+- **Offline use.** Chart.js loads from jsDelivr, so a first view needs network access.
+- This skill has not been used in the sessions we could check, so treat the rules as untested at scale.
+
 ## When it triggers
 
 "Create a dashboard", "md to dashboard", "xlsx to dashboard", "add a section", "init dashboard", or a `.md` / `.xlsx` file handed over with a request to visualise it.
