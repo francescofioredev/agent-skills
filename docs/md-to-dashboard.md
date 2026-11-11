@@ -18,7 +18,6 @@ Plain prompting can produce a one-off chart page too, but each run invents its o
 - **Light theme or heavy branding.** The theme is dark and set in `references/design-system.md`. Changing it means editing the CSS.
 - **Dashboards that need interactivity** (drill-down, cross-filtering, user input). Use a BI tool.
 - **Offline use.** Chart.js loads from jsDelivr, so a first view needs network access.
-- This skill has not been used in the sessions we could check, so treat the rules as untested at scale.
 
 ## When it triggers
 

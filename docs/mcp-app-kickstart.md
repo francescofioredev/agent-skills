@@ -22,7 +22,6 @@ Plain prompting tends to plan the whole app at once, which is the usual way a ha
 - **You already have a PRD and a scaffold.** The skill adds nothing.
 - **Non-widget servers.** A tools-only MCP server does not need the widget design and PRD steps.
 - It needs the two companion skills installed, and network access for `create-mcp-use-app`.
-- This skill has not been used in the sessions we could check, so treat it as untested.
 
 ## When it triggers
 

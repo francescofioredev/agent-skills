@@ -18,7 +18,7 @@ It started as a written-down version of the manual approach: decide which phases
 - **Cost.** An early version spent more on orchestration and review than on code: in one day, 22% of spend was code, 32% reviews, 28% the orchestrator. Context re-reads were 58%. Now `lean` is the default (Sonnet lanes, one review per wave, 2-5 lanes) and `full` is for code that touches production, money or credentials. Gate 0 asks which one applies.
 - **Permission prompts.** Lanes used to ask you to add allow rules before a wave. They no longer do; they run in the session's permission mode and report a refused action as a command for you. Mixed modes between peer sessions still hold messages until approved, so keep them aligned.
 - **Session limits.** A wave can hit the account's usage window. The skill pauses lanes above 95% and writes `state.md`, but a large wave can still stop you for the week.
-- **The fleet layer is optional overhead for some.** Another user found the state repo unnecessary for small projects; a repo overlay can also force `full`.
+- **Small personal projects.** The fleet state repo can be more overhead than help there. A repo overlay can also force `full`, which costs more.
 
 ## In practice
 
