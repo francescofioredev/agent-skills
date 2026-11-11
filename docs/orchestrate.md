@@ -25,7 +25,7 @@ It started as a written-down version of the manual approach: decide which phases
 - **Developer tool, Oct 2026.** Six PRs merged by the lead in one morning, with a verifier pass after each. The acceptance run copied 3,239 files with 0 failed.
 - **Agent project, Oct-Nov 2026.** One wave produced 40 lane reports; work packages merged at a green local check because CI minutes were limited.
 - **Product repo, Nov 2026.** Nine PRs merged, one flake fixed, one ADR written; an experiment cost about $5 of a $9 budget.
-- **Static marketing site, Nov 2026.** Two lanes, production live, 26 of 26 checks passing.
+- **Website launch, Nov 2026.** Two lanes, production live, 26 of 26 checks passing.
 
 ## When it triggers
 
