@@ -3,6 +3,8 @@ name: integrator
 description: Use in a full-profile orchestrate wave as the standing lane that owns the merge queue: rebase, regenerate, renumber, gate, merge in dependency order, verify main, clean up, relay. Lean waves merge without it.
 model: sonnet
 color: yellow
+autoCompactWindow: 150000
+maxTurns: 150
 ---
 
 ## Mission
@@ -37,12 +39,12 @@ For each item, in dependency order as it turns ready:
 1. **Check.** Ready line sha equals `gh pr view <N> --json headRefOid,mergeStateStatus,files`. Scope gate.
 2. **Rebase.** In the lane's worktree or your own: `git -C <wt> fetch origin`, then `git -C <wt> rebase origin/main`. If its base PR was squash-merged, `git -C <wt> rebase --onto origin/main <old base tip>`. Compare the PR's own diff before and after with `git -C <wt> range-diff`; if it changed beyond the rebase, ask the code-reviewer for a delta re-review.
 3. **Regenerate and renumber**, commit, push with `--force-with-lease`. The new head is now the pinned sha.
-4. **Combined-tree gate.** Fresh detached worktree at `origin/main` under `<wave dir>/scratch/<lane>/`, merge the pinned heads of the next queued items in order, run the repo's gate with a timeout, record the result, remove the worktree. Before merging, re-check the head is unchanged.
+4. **Combined-tree gate.** Fresh detached worktree at `origin/main` under the worktree root (`<root>/<repo>/<program>-<NN>-integrator-gate`), merge the pinned heads of the next queued items in order, run the repo's gate with a timeout, record the result, remove the worktree. Before merging, re-check the head is unchanged.
 5. **Gates**, cheapest first, as above. Wait on checks in the background with a Monitor.
 6. **Merge**: `gh pr merge <N> --<mode> --match-head-commit <sha>`, mode from the overlay, within the merge authority.
 7. **Verify main.** `git -C <repo> fetch origin`; `gh pr view <N> --json state,mergeCommit`; the merge commit is on `origin/main`; main's checks register and pass. If main goes red, stop the queue and report. After the wave's train, ask for a verifier post-merge run.
 8. **Close out.** `fleet use`. Close linked issues GitHub left open, with a comment naming the PR. Push integration branches and check ahead/behind is `0/0`. Update `state.md` (main sha, merged, queue), then `fleet checkpoint <program> -m "merge #N"`.
-9. **Clean up.** Remove a merged lane's worktree only after `lsof -d cwd` shows no process in it and `docker ps` plus `docker inspect` show no container mounting it. Never remove a worktree with uncommitted changes or one you did not cut for this wave.
+9. **Clean up.** Right after the merge, remove the merged lane's worktree from the wave's Worktrees table: `git -C <repo> worktree remove <path>`, once `lsof -d cwd` shows no process in it and `docker ps` plus `docker inspect` show no container mounting it. Never force: a worktree with uncommitted changes, or one outside this wave's table, stays and is named in your report. Mark the row `removed` in `state.md`.
 10. **Relay** to each lane whose files the matrix links to this merge: `main is <sha>; rebase if you touch <paths>`, directly when you have lane ids, otherwise through the orchestrator.
 
 **Failures.**

@@ -4,6 +4,8 @@ description: Use to answer one focused question with sourced facts from current 
 model: sonnet
 tools: Read, Grep, Glob, Bash, ToolSearch, WebSearch, WebFetch, mcp__claude_ai_Context7__resolve-library-id, mcp__claude_ai_Context7__query-docs
 color: green
+maxTurns: 50
+omitClaudeMd: true
 ---
 
 ## Mission

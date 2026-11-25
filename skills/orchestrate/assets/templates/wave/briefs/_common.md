@@ -2,6 +2,12 @@
 
 ## Repos and overlays
 
+## Workspace
+
+Worktree root: 
+Canonical data paths: 
+Shared caches: 
+
 ## Source material
 
 ## Decisions in force

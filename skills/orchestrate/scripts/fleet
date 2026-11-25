@@ -3,20 +3,26 @@
 
 import argparse
 import datetime as dt
-import fcntl
 import json
 import os
 import random
 import re
+import shutil
 import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+
 EXIT_OK, EXIT_CONFLICT, EXIT_USAGE, EXIT_GIT = 0, 2, 3, 4
 STALE_HOURS = 12
 RETRIES = 5
+NET_TIMEOUT = None
 SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 WAVE_DIR = re.compile(r"^(\d+)-(.+)$")
@@ -29,11 +35,25 @@ class FleetError(Exception):
         self.msg = msg
 
 
-def root_dir():
+def root_dir(cwd=None):
+    """State repo root per D3; None when nothing resolves."""
     env = os.environ.get("FLEET_ROOT")
     if env:
         return Path(env).expanduser().resolve()
-    return Path(__file__).resolve().parent.parent
+    try:
+        here = Path(cwd).resolve() if cwd else Path.cwd().resolve()
+    except OSError:
+        here = None
+    nr = os.environ.get("FLEET_WORKSPACE")
+    if nr and here and (Path(nr).expanduser() / "fleet").is_dir():
+        base = Path(nr).expanduser().resolve()
+        if here == base or base in here.parents:
+            return base / "fleet"
+    for d in ([here] + list(here.parents)) if here else []:
+        if (d / "fleet" / "registry" / "owners.json").is_file():
+            return d / "fleet"
+    own = Path(__file__).resolve().parent.parent
+    return own if (own / "registry").is_dir() else None
 
 
 def now():
@@ -113,6 +133,58 @@ def session_id(name, required=True):
     return "%s/%s" % (session_prefix(), name)
 
 
+# person
+
+def people_list(repo):
+    try:
+        data = load_json(repo.root / "people.json")
+    except FleetError:
+        return []
+    ppl = data.get("people", []) if isinstance(data, dict) else []
+    return [x for x in ppl if isinstance(x, dict) and x.get("id")]
+
+
+def person_for(repo, host=None, account=None, name=None):
+    """Person id for a host, account or session name; `unknown` when nothing matches."""
+    ppl = people_list(repo)
+    for x in ppl:
+        if host and host in x.get("hosts", []):
+            return x["id"]
+    for x in ppl:
+        if account and account in x.get("accounts", []):
+            return x["id"]
+    for x in ppl:
+        pre = x.get("session_prefix") or ""
+        if pre and name and name.startswith(pre):
+            return x["id"]
+    return "unknown"
+
+
+def current_person(repo, name=None):
+    p = os.environ.get("FLEET_PERSON")
+    if p:
+        return p
+    return person_for(repo, host_part(), account_part(), name or os.environ.get("FLEET_NAME"))
+
+
+def is_other(entry, me):
+    p = entry.get("person") or ""
+    return me != "unknown" and p not in ("", "unknown") and p != me
+
+
+def activity_path(repo, program):
+    return program_dir(repo, program) / "activity.log"
+
+
+def log_line(person, name, text):
+    clean = " ".join(text.split())
+    return "%s\t%s\t%s\t%s\n" % (iso(now()), person, name or "-", clean)
+
+
+def short_name(name):
+    return (name or "-").split("/")[-1]
+
+
 # git
 
 def git_env():
@@ -131,8 +203,12 @@ class Repo:
         self._remote_known = False
 
     def git(self, *args, check=True):
-        p = subprocess.run(["git", "-C", str(self.root)] + list(args),
-                           capture_output=True, text=True, env=git_env())
+        net = args and args[0] in ("fetch", "pull", "push") and NET_TIMEOUT
+        try:
+            p = subprocess.run(["git", "-C", str(self.root)] + list(args), capture_output=True, text=True,
+                               env=git_env(), timeout=NET_TIMEOUT if net else None)
+        except subprocess.TimeoutExpired:
+            raise FleetError(EXIT_GIT, "git %s timed out after %ss" % (args[0], NET_TIMEOUT))
         if check and p.returncode != 0:
             raise FleetError(EXIT_GIT, "git %s failed: %s" % (" ".join(args), (p.stderr or p.stdout).strip()))
         return p
@@ -176,20 +252,61 @@ class Repo:
         d = Path(self.out("rev-parse", "--git-dir"))
         return d if d.is_absolute() else self.root / d
 
+    def rebase_dir(self):
+        gd = self.git_dir()
+        return next((gd / n for n in ("rebase-merge", "rebase-apply") if (gd / n).exists()), None)
+
+    def blob(self, rev, rel):
+        p = self.git("rev-parse", "-q", "--verify", "%s:%s" % (rev, rel), check=False)
+        return p.stdout.strip() if p.returncode == 0 else None
+
+    def work_blob(self, rel):
+        return self.out("hash-object", "--", rel) if (self.root / rel).is_file() else None
+
+    def clear_stale_rebase(self):
+        """Remove the rebase dir a killed rebase left behind; callers hold Lock, so no fleet rebase is running."""
+        d = self.rebase_dir()
+        if d is None:
+            return
+        if any((d / f).exists() for f in ("head-name", "onto", "git-rebase-todo", "done", "next", "last")):
+            raise FleetError(EXIT_GIT, "a rebase is in progress in %s; finish it (git rebase --continue or --abort), then rerun" % self.root)
+        auto = d / "autostash"
+        sha = auto.read_text(encoding="utf-8").strip() if auto.exists() else ""
+        shutil.rmtree(d)
+        if not sha:
+            warn("removed a stale %s with no autostash" % d.name)
+            return
+        self.git("stash", "store", "-m", "fleet: autostash from stale rebase %s" % iso(now()), sha)
+        files = [f for f in self.out("diff", "--name-only", sha + "^1", sha).splitlines() if f]
+        if all(self.work_blob(f) == self.blob(sha, f) for f in files):
+            warn("removed a stale rebase; its autostash was already in the working tree (copy in stash@{0})")
+            return
+        clean = all(self.work_blob(f) == self.blob(sha + "^1", f) == self.blob("HEAD", f) for f in files)
+        if clean and self.git("stash", "apply", "-q", sha, check=False).returncode == 0:
+            warn("removed a stale rebase and re-applied its autostash (copy in stash@{0})")
+            return
+        warn("removed a stale rebase; its autostash is NOT in the working tree: git -C %s stash apply stash@{0}" % self.root)
+
     def pull(self):
+        """Fetch (the only network step, so a timeout never cuts a rebase short), then rebase locally."""
         r = self.remote()
         if not r:
             return False
+        self.clear_stale_rebase()
         self.git("fetch", "-q", r)
-        if self.remote_tip() is None:
+        tip = self.remote_tip()
+        if tip is None:
             return True
         if not self.has_head():
-            self.git("pull", "-q", r, self.branch())
+            self.git("merge", "-q", "--ff-only", self.remote_ref())
             return True
-        p = self.git("pull", "-q", "--rebase", "--autostash", r, self.branch(), check=False)
+        if self.git("merge-base", "--is-ancestor", tip, "HEAD", check=False).returncode == 0:
+            return True
+        p = self.git("rebase", "-q", "--autostash", self.remote_ref(), check=False)
         if p.returncode != 0:
-            self.git("rebase", "--abort", check=False)
-            raise FleetError(EXIT_GIT, "pull --rebase failed: %s" % (p.stderr or p.stdout).strip())
+            if self.rebase_dir():
+                self.git("rebase", "--abort", check=False)
+            raise FleetError(EXIT_GIT, "rebase onto %s failed: %s" % (self.remote_ref(), (p.stderr or p.stdout).strip()))
         unmerged = self.out("diff", "--name-only", "--diff-filter=U")
         if unmerged:
             raise FleetError(EXIT_GIT, "autostash left conflicts, resolve by hand: %s" % unmerged.replace("\n", " "))
@@ -243,12 +360,14 @@ class Lock:
         self.path = repo.git_dir() / "fleet.lock"
 
     def __enter__(self):
-        self.f = open(self.path, "w")
-        fcntl.flock(self.f, fcntl.LOCK_EX)
+        self.f = open(self.path, "w", encoding="utf-8")
+        if fcntl:
+            fcntl.flock(self.f, fcntl.LOCK_EX)
         return self
 
     def __exit__(self, *a):
-        fcntl.flock(self.f, fcntl.LOCK_UN)
+        if fcntl:
+            fcntl.flock(self.f, fcntl.LOCK_UN)
         self.f.close()
 
 
@@ -265,7 +384,7 @@ def fresh(repo):
             return False
 
 
-def transact(repo, path, mutate, msg_fn):
+def transact(repo, path, mutate, msg_fn, also=None):
     """Pull, re-read, mutate, commit only `path`, push; redo from fresh state on rejection."""
     path = Path(path)
     with Lock(repo):
@@ -279,25 +398,33 @@ def transact(repo, path, mutate, msg_fn):
                 return result
             had_head = repo.has_head()
             write_file(path, new_state)
-            if not repo.commit_paths([path], msg_fn(result)):
+            paths = [path]
+            extra = also(result) if also else None
+            if extra:
+                ap, line = extra
+                ap.parent.mkdir(parents=True, exist_ok=True)
+                with open(ap, "a", encoding="utf-8") as f:
+                    f.write(line)
+                paths.append(ap)
+            if not repo.commit_paths(paths, msg_fn(result)):
                 return result
             if not online:
                 warn("no remote configured; committed locally only")
                 return result
             if repo.push():
                 return result
-            repo.drop_commit([path], had_head)
+            repo.drop_commit(paths, had_head)
         raise FleetError(EXIT_CONFLICT, "race lost after %d retries; nothing written" % RETRIES)
 
 
 def load_json(path):
     path = Path(path)
     if path.suffix != ".json":
-        return path.read_text() if path.exists() else None
+        return path.read_text(encoding="utf-8") if path.exists() else None
     if not path.exists():
         return {}
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except ValueError as e:
         raise FleetError(EXIT_GIT, "%s is not valid JSON: %s" % (path, e))
 
@@ -305,7 +432,7 @@ def load_json(path):
 def write_file(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     text = data if isinstance(data, str) else json.dumps(data, indent=2, sort_keys=True) + "\n"
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
 def short(msg):
@@ -392,6 +519,7 @@ def cmd_status(repo, args, out):
 def cmd_claim(repo, args, out):
     sid = session_id(args.name)
     area = norm_area(args.area)
+    person = current_person(repo, args.name)
 
     def mutate(state):
         areas = state.setdefault("areas", {})
@@ -417,11 +545,16 @@ def cmd_claim(repo, args, out):
                                             for s in stolen)
             note = "%s; %s" % (note, tag) if note else tag
         entry = {"session": sid, "program": args.program or prev.get("program", ""),
-                 "since": prev.get("since") or iso(t), "heartbeat": iso(t), "note": note}
+                 "since": prev.get("since") or iso(t), "heartbeat": iso(t), "note": note,
+                 "person": person}
+        if os.environ.get("FLEET_SESSION"):
+            entry["bound"] = os.environ["FLEET_SESSION"]
         areas[area] = entry
         return state, dict(entry, area=area, stolen=stolen)
 
-    res = transact(repo, owners_path(repo), mutate, lambda r: short("Claim %s for %s" % (area, args.name or os.environ.get("FLEET_NAME"))))
+    res = transact(repo, owners_path(repo), mutate,
+                   lambda r: short("Claim %s for %s" % (area, args.name or os.environ.get("FLEET_NAME"))),
+                   also=auto_log(repo, "claimed %s" % area, args.name, lambda r: r.get("program"), person))
     out.emit(res, ["claimed\t%s\t%s" % (area, sid)] + ["stole\t%s\t%s" % (s["area"], s["session"]) for s in res["stolen"]])
 
 
@@ -437,9 +570,11 @@ def cmd_release(repo, args, out):
         if e.get("session") != sid:
             raise FleetError(EXIT_CONFLICT, "%s is owned by %s, not %s" % (area, e.get("session"), sid))
         del areas[area]
-        return state, {"area": area, "released": True}
+        return state, {"area": area, "released": True, "program": e.get("program", "")}
 
-    res = transact(repo, owners_path(repo), mutate, lambda r: short("Release %s" % area))
+    res = transact(repo, owners_path(repo), mutate, lambda r: short("Release %s" % area),
+                   also=auto_log(repo, "released %s" % area, args.name, lambda r: r.get("program"),
+                                 current_person(repo, args.name)))
     if not res["released"]:
         warn("%s was not claimed" % area)
     out.emit(res, ["%s\t%s" % ("released" if res["released"] else "not-claimed", area)])
@@ -611,16 +746,17 @@ def cmd_wave_new(repo, args, out):
             rel = Path("briefs/_lane.md")
         target = dest / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        text = src.read_text()
+        text = src.read_text(encoding="utf-8")
         for k, v in subs.items():
             text = text.replace(k, v)
-        target.write_text(text)
+        target.write_text(text, encoding="utf-8")
     for sub in ("reports", "handoff", "contracts", "scratch"):
         (dest / sub).mkdir(parents=True, exist_ok=True)
         (dest / sub / ".gitkeep").touch()
     dec = pdir / "decisions.md"
     if not dec.exists():
-        dec.write_text(decisions_header(args.program))
+        dec.write_text(decisions_header(args.program), encoding="utf-8")
+    append_activity(repo, args.program, "wave new %s" % wave)
     out.emit({"path": str(dest), "wave": wave, "number": num}, [str(dest)])
 
 
@@ -649,7 +785,9 @@ def cmd_decide(repo, args, out):
             base += "\n"
         return base + entry, {"file": str(path), "entry": entry.rstrip("\n"), "session": sid}
 
-    res = transact(repo, path, mutate, lambda r: short("Record %s decision: %s" % (args.program, text.splitlines()[0])))
+    res = transact(repo, path, mutate, lambda r: short("Record %s decision: %s" % (args.program, text.splitlines()[0])),
+                   also=auto_log(repo, "decision: %s" % text.splitlines()[0], args.name, lambda r: args.program,
+                                 current_person(repo, args.name)))
     out.emit(res, [res["entry"]])
 
 
@@ -658,6 +796,7 @@ def cmd_checkpoint(repo, args, out):
     if not pdir.is_dir():
         raise FleetError(EXIT_USAGE, "no program dir %s" % pdir)
     msg = short(args.message or "Checkpoint %s" % args.program)
+    append_activity(repo, args.program, "checkpoint: %s" % msg)
     with Lock(repo):
         repo.pull()
         committed = repo.commit_paths([pdir], msg)
@@ -679,6 +818,436 @@ def cmd_checkpoint(repo, args, out):
                          ["pushed\t%s" % repo.head()])
                 return
         raise FleetError(EXIT_CONFLICT, "push kept losing the race after %d retries" % RETRIES)
+
+
+# activity, handoffs, whoami
+
+def auto_log(repo, text, name, program_fn, person):
+    def also(result):
+        program = program_fn(result)
+        if not program or not SAFE.match(program):
+            return None
+        return activity_path(repo, program), log_line(person, short_name(name or os.environ.get("FLEET_NAME")), text)
+    return also
+
+
+def append_activity(repo, program, text, name=None):
+    """Best-effort standalone log append; a failure only warns."""
+    path = activity_path(repo, program)
+    person = current_person(repo, name)
+    line = log_line(person, short_name(name or os.environ.get("FLEET_NAME")), text)
+
+    def mutate(cur):
+        base = cur or ""
+        if base and not base.endswith("\n"):
+            base += "\n"
+        return base + line, {"line": line.rstrip("\n")}
+
+    try:
+        return transact(repo, path, mutate, lambda r: short("Log %s: %s" % (program, text)))
+    except FleetError as e:
+        warn("activity log not written: %s" % e.msg)
+        return None
+
+
+def cmd_log(repo, args, out):
+    path = activity_path(repo, args.program)
+    if args.tail is not None:
+        fresh(repo)
+        lines = path.read_text(encoding="utf-8").splitlines()[-args.tail:] if path.exists() and args.tail > 0 else []
+        out.emit({"lines": lines}, lines)
+        return
+    if not args.message or not args.message.strip():
+        raise FleetError(EXIT_USAGE, "pass -m <text> or --tail N")
+    res = append_activity(repo, args.program, args.message, args.name)
+    if res is None:
+        raise FleetError(EXIT_GIT, "activity log not written")
+    out.emit(res, [res["line"]])
+
+
+def cmd_whoami(repo, args, out):
+    sid = session_id(args.name, required=False) or session_prefix() + "/<name>"
+    person = current_person(repo, args.name)
+    out.emit({"session": sid, "person": person}, ["session\t%s" % sid, "person\t%s" % person])
+
+
+def frontmatter(path):
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    if not text.startswith("---"):
+        return {}
+    end = text.find("\n---", 3)
+    if end < 0:
+        return {}
+    meta = {}
+    for l in text[3:end].splitlines():
+        if ":" in l:
+            k, v = l.split(":", 1)
+            meta[k.strip().lower()] = v.strip()
+    return meta
+
+
+def find_handoffs(repo, to=None, only_open=False):
+    found = []
+    base = repo.root / "programs"
+    paths = sorted(base.glob("*/waves/*/handoff/*.md")) + sorted(base.glob("*/handoff/*.md"))
+    for p in paths:
+        m = frontmatter(p)
+        if not m.get("to"):
+            continue
+        if to and m["to"] != to:
+            continue
+        if only_open and m.get("status", "").lower() != "open":
+            continue
+        found.append({"to": m["to"], "status": m.get("status", ""), "path": p.relative_to(repo.root).as_posix()})
+    return found
+
+
+def cmd_handoffs(repo, args, out):
+    fresh(repo)
+    rows = find_handoffs(repo, args.to, args.open)
+    out.emit({"handoffs": rows}, ["%s\t%s\t%s" % (r["to"], r["status"], r["path"]) for r in rows])
+
+
+def open_waves(repo):
+    rows = []
+    base = repo.root / "programs"
+    for sp in sorted(base.glob("*/waves/*/state.md")):
+        try:
+            head = sp.read_text(encoding="utf-8").splitlines()[:12]
+        except OSError:
+            continue
+        for l in head:
+            m = re.match(r"(?i)^status:\s*open\b\W*(.*)$", l.strip())
+            if m:
+                rows.append("%s/%s%s" % (sp.parts[-4], sp.parts[-2], " · " + m.group(1) if m.group(1) else ""))
+                break
+    return rows
+
+
+# hooks
+
+def state_dir():
+    d = os.environ.get("FLEET_STATE_DIR")
+    if d:
+        return Path(d).expanduser()
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "fleet"
+
+
+def hook_program(repo):
+    p = os.environ.get("FLEET_PROGRAM")
+    if p and SAFE.match(p):
+        return p
+    d = repo.root / "programs"
+    names = [x.name for x in d.iterdir() if x.is_dir()] if d.is_dir() else []
+    return names[0] if len(names) == 1 else None
+
+
+def age(entry, at):
+    hb = parse_iso(entry.get("heartbeat") or entry.get("since"))
+    if hb is None:
+        return "?"
+    mins = int((at - hb).total_seconds() // 60)
+    return "%dm" % mins if mins < 90 else "%dh" % (mins // 60)
+
+
+def open_prs(repo, me, started):
+    import shutil
+    others = [x for x in people_list(repo) if x.get("github") and x["id"] != me]
+    try:
+        org = (load_json(repo.root / "people.json") or {}).get("org")
+    except (FleetError, AttributeError):
+        org = None
+    if not org or not others or not shutil.which("gh"):
+        return []
+    cache = state_dir() / "prs.json"
+    key = ",".join(sorted(x["github"] for x in others))
+    try:
+        c = json.loads(cache.read_text(encoding="utf-8"))
+        if c.get("key") == key and time.time() - c.get("at", 0) < 600:
+            return c.get("lines", [])
+    except (OSError, ValueError):
+        pass
+    budget = min(3.0, 1.9 - (time.time() - started))
+    if budget < 0.5:
+        return []
+    lines = []
+    for x in others:
+        try:
+            p = subprocess.run(["gh", "search", "prs", "--owner", org, "--author", x["github"],
+                                "--state", "open", "--limit", "5", "--json", "repository,number,title"],
+                               capture_output=True, text=True, timeout=budget)
+            for r in json.loads(p.stdout or "[]"):
+                lines.append("PR %s#%s %s (%s)" % (r["repository"]["name"], r["number"], r["title"][:50], x["id"]))
+        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+            pass
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({"key": key, "at": time.time(), "lines": lines}), encoding="utf-8")
+    except OSError:
+        pass
+    return lines
+
+
+def hook_session_start(repo, payload):
+    started = time.time()
+    try:
+        fresh(repo)
+    except FleetError as e:
+        print("fleet hook: sync skipped: %s" % e.msg, file=sys.stderr)
+    sid = payload.get("session_id") or ""
+    envf = os.environ.get("CLAUDE_ENV_FILE")
+    if envf and re.match(r"^[A-Za-z0-9._-]+$", sid):
+        try:
+            with open(envf, "a", encoding="utf-8") as f:
+                f.write("export FLEET_SESSION=%s\n" % sid)
+        except OSError:
+            pass
+    me = current_person(repo)
+    t = now()
+    lines = ["fleet: you are %s" % me]
+    claims = [r for r in owner_rows(load_json(owners_path(repo)).get("areas", {}), at=t) if is_other(r, me)]
+    claims.sort(key=lambda r: (r["stale"], r["area"]))
+    if claims:
+        lines.append("Claims held by others:")
+        for r in claims[:6]:
+            lines.append("- %s · %s · %s ago%s" % (r["area"], r["person"], age(r, t), " · stale" if r["stale"] else ""))
+    waves_open = open_waves(repo)
+    if waves_open:
+        lines.append("Open waves:")
+        newest = waves_open[::-1]
+        lines += ["- " + w for w in newest[:5]]
+        if len(newest) > 5:
+            lines.append("- +%d more" % (len(newest) - 5))
+    hand = find_handoffs(repo, me, True) if me != "unknown" else []
+    if hand:
+        lines.append("Handoffs to you:")
+        lines += ["- " + h["path"] for h in hand[:3]]
+    program = hook_program(repo)
+    log = activity_path(repo, program) if program else None
+    if log and log.exists():
+        tail = log.read_text(encoding="utf-8").splitlines()[-8:]
+        if tail:
+            lines.append("Recent activity (%s):" % program)
+            for l in tail:
+                f = l.split("\t", 3)
+                lines.append("- %s %s %s" % (f[0][5:16], f[1], f[3]) if len(f) == 4 else "- " + l)
+    prs = open_prs(repo, me, started)
+    if prs:
+        lines.append("Open PRs by others:")
+        lines += ["- " + x for x in prs[:3]]
+    if len(lines) > 25:
+        lines = lines[:25]
+    if len(lines) > 1 or claims:
+        print("\n".join(lines))
+
+
+def hook_prompt(repo, payload):
+    sid = payload.get("session_id") or ""
+    if not re.match(r"^[A-Za-z0-9._-]+$", sid):
+        return
+    mark = state_dir() / ("hb-" + sid)
+    try:
+        if time.time() - mark.stat().st_mtime < 600:
+            return
+    except OSError:
+        pass
+    name = os.environ.get("FLEET_NAME")
+    try:
+        by_name = session_id(name, required=False) if name else None
+    except FleetError:
+        by_name = None
+
+    def mine_of(state):
+        return sorted(a for a, e in state.get("areas", {}).items()
+                      if e.get("bound") == sid or (by_name and e.get("session") == by_name))
+
+    # local read only: no claim of this session means no git call at all
+    try:
+        local = load_json(owners_path(repo))
+    except FleetError:
+        return
+    if not mine_of(local):
+        return
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.touch()
+    except OSError:
+        pass
+
+    def mutate(state):
+        areas = state.get("areas", {})
+        mine = mine_of(state)
+        if not mine:
+            return None, None
+        t = iso(now())
+        for a in mine:
+            areas[a]["heartbeat"] = t
+            areas[a]["bound"] = sid
+        return state, mine
+
+    transact(repo, owners_path(repo), mutate, lambda r: short("Heartbeat %s" % sid[:8]))
+
+
+_NAMES = {}
+
+
+def origin_name(gitdir, fallback):
+    """Repo name from the origin url in <gitdir>/config, else `fallback`; cached per process."""
+    key = str(gitdir)
+    if key in _NAMES:
+        return _NAMES[key]
+    name = fallback
+    try:
+        section = False
+        for line in (Path(gitdir) / "config").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line.startswith("["):
+                section = re.match(r'^\[remote\s+"origin"\]$', line) is not None
+            elif section and re.match(r"^url\s*=", line):
+                url = line.split("=", 1)[1].strip().rstrip("/")
+                base = re.split(r"[/:\\]", url)[-1]
+                base = base[:-4] if base.endswith(".git") else base
+                if base:
+                    name = base
+                break
+    except OSError:
+        pass
+    _NAMES[key] = name
+    return name
+
+
+def git_root_of(path):
+    """(repo name, root dir) for a path; a worktree resolves to its main repo."""
+    p = Path(path)
+    for d in [p] + list(p.parents):
+        g = d / ".git"
+        if g.is_dir():
+            return origin_name(g, d.name), d
+        if g.is_file():
+            try:
+                gd = g.read_text(encoding="utf-8").strip().split(":", 1)[1].strip()
+                gp = Path(gd) if os.path.isabs(gd) else d / gd
+                if gp.parent.name == "worktrees" and gp.parent.parent.name == ".git":
+                    main = gp.parent.parent
+                    return origin_name(main, main.parent.name), d
+            except (OSError, IndexError):
+                pass
+            return d.name, d
+    return None, None
+
+
+def file_area(path):
+    name, top = git_root_of(path)
+    if not name:
+        return None
+    rel = Path(path).relative_to(top).as_posix()
+    return "%s:%s" % (name, rel) if rel not in (".", "") else name
+
+
+def bash_areas(cmd, cwd):
+    import shlex
+    try:
+        toks = shlex.split(cmd)
+    except ValueError:
+        toks = cmd.split()
+    areas = []
+    cur = cwd
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t == "cd" and i + 1 < len(toks):
+            cur = os.path.normpath(os.path.join(cur, os.path.expanduser(toks[i + 1])))
+        elif t == "git":
+            j, where = i + 1, cur
+            while j < len(toks) and toks[j].startswith("-"):
+                if toks[j] == "-C" and j + 1 < len(toks):
+                    where = os.path.normpath(os.path.join(cur, os.path.expanduser(toks[j + 1])))
+                    j += 1
+                elif toks[j] in ("-c", "--git-dir", "--work-tree", "--namespace") and j + 1 < len(toks):
+                    j += 1
+                j += 1
+            if j < len(toks) and toks[j] == "push":
+                name, _ = git_root_of(where)
+                if name:
+                    areas.append(name)
+        elif t == "gh" and i + 2 < len(toks) and toks[i + 1] == "pr" and toks[i + 2] in ("create", "merge"):
+            name = None
+            for j in range(i + 3, len(toks)):
+                if toks[j] in ("-R", "--repo") and j + 1 < len(toks):
+                    name = toks[j + 1].split("/")[-1]
+                elif toks[j].startswith(("--repo=", "-R=")):
+                    name = toks[j].split("=", 1)[1].split("/")[-1]
+            if not name:
+                name = git_root_of(cur)[0]
+            if name:
+                areas.append(name)
+        i += 1
+    return areas
+
+
+def hook_pre_tool(repo, payload):
+    ti = payload.get("tool_input") or {}
+    tool = payload.get("tool_name")
+    cwd = payload.get("cwd") or os.getcwd()
+    if tool == "Bash":
+        targets = bash_areas(ti.get("command") or "", cwd)
+    else:
+        path = ti.get("file_path") or ti.get("notebook_path")
+        a = file_area(path) if path else None
+        targets = [a] if a else []
+    if not targets:
+        return 0
+    me = current_person(repo)
+    t = now()
+    msgs, block = [], []
+    for r in owner_rows(load_json(owners_path(repo)).get("areas", {}), at=t):
+        if r["stale"] or not is_other(r, me):
+            continue
+        for tg in targets:
+            if overlaps(r["area"], tg):
+                msg = "%s is claimed by %s (%s, heartbeat %s ago)" % (r["area"], r["person"], r.get("note") or "no note", age(r, t))
+                (block if ":" not in r["area"] else msgs).append(msg)
+                break
+    if block:
+        print("fleet: blocked, " + "; ".join(block) + ". Ask them or wait for the release.", file=sys.stderr)
+        return 2
+    if msgs:
+        text = "fleet: " + "; ".join(msgs) + ". Check with them before changing it."
+        print(json.dumps({"systemMessage": text, "hookSpecificOutput": {"hookEventName": "PreToolUse",
+              "additionalContext": text}}))
+    return 0
+
+
+HOOKS = {"session-start": hook_session_start, "prompt": hook_prompt, "pre-tool": hook_pre_tool}
+
+
+def hook_main(event):
+    global NET_TIMEOUT
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError, OSError):
+            pass
+    try:
+        raw = sys.stdin.read()
+        payload = json.loads(raw) if raw.strip() else {}
+        if not isinstance(payload, dict):
+            payload = {}
+    except (OSError, ValueError):
+        payload = {}
+    try:
+        root = root_dir(payload.get("cwd"))
+        if root is None or not (root / ".git").exists():
+            return 0
+        NET_TIMEOUT = float(os.environ.get("FLEET_NET_TIMEOUT") or 1.5)
+        rc = HOOKS[event](Repo(root), payload)
+        return rc or 0
+    except Exception as e:
+        print("fleet hook %s: %s" % (event, getattr(e, "msg", e)), file=sys.stderr)
+        return 0
 
 
 # argument parsing
@@ -707,7 +1276,7 @@ def build_parser():
         sp.set_defaults(fn=fn)
         return sp
 
-    add("sync", cmd_sync, "git pull --rebase --autostash")
+    add("sync", cmd_sync, "fetch, then rebase local commits with --autostash")
     add("status", cmd_status, "owners, this session's claims, unpushed commits", (common, named))
     sp = add("claim", cmd_claim, "take an area", (common, named))
     sp.add_argument("area")
@@ -749,14 +1318,30 @@ def build_parser():
     sp = add("checkpoint", cmd_checkpoint, "commit and push everything under programs/<program>/")
     sp.add_argument("program")
     sp.add_argument("-m", dest="message", metavar="MSG")
+    add("whoami", cmd_whoami, "print this session's id and person", (common, named))
+    sp = add("log", cmd_log, "append to or tail programs/<program>/activity.log", (common, named))
+    sp.add_argument("program")
+    sp.add_argument("-m", dest="message", metavar="TEXT")
+    sp.add_argument("--tail", type=int, metavar="N")
+    sp = add("handoffs", cmd_handoffs, "list person-addressed handoffs")
+    sp.add_argument("--to", metavar="P")
+    sp.add_argument("--open", action="store_true")
+    sp = sub.add_parser("hook", help="Claude Code hook entry point", description="reads hook JSON on stdin")
+    sp.add_argument("event", choices=sorted(HOOKS))
+    sp.set_defaults(fn=None)
     return p
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if args.cmd == "hook":
+        return hook_main(args.event)
     out = Out(args.json)
     try:
-        repo = Repo(root_dir())
+        root = root_dir()
+        if root is None:
+            raise FleetError(EXIT_USAGE, "no state repo found: set FLEET_ROOT or FLEET_WORKSPACE")
+        repo = Repo(root)
         args.fn(repo, args, out)
         return EXIT_OK
     except FleetError as e:

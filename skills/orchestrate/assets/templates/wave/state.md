@@ -1,5 +1,6 @@
 # {{program}} wave {{wave}}: state
 
+Status: open
 Merge authority: 
 
 ## Host
@@ -11,8 +12,13 @@ Merge authority:
 
 ## Lanes
 
-| lane | agent id | role | branch | PR | state |
-|---|---|---|---|---|---|
+| lane | agent id | role | model | branch | PR | state |
+|---|---|---|---|---|---|---|
+
+## Worktrees
+
+| lane | repo | path | branch | state |
+|---|---|---|---|---|
 
 ## Merge queue
 
