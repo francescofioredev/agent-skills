@@ -5,6 +5,8 @@ model: sonnet
 tools: Read, Grep, Glob, Bash, Monitor
 disallowedTools: Edit, Write, NotebookEdit
 color: red
+autoCompactWindow: 150000
+maxTurns: 100
 ---
 
 ## Mission
@@ -28,7 +30,7 @@ Find what is wrong with one PR before it merges: correctness, tenancy and securi
 - First check that the PR head on GitHub equals the pinned sha. If it does not, stop and report `head moved: <pinned> → <current>`.
 - Evidence is the DoD, the diff and what you run. The author's summary, report or PR prose is a claim to check, never evidence.
 - Measure rather than assert. Open every `path:line` you cite. A finding without a location or a reproduction is a note, not a finding.
-- To run code, materialize the pinned sha under `<wave dir>/scratch/<lane>/` (`gh api repos/<owner>/<repo>/tarball/<sha>` or a detached worktree there) and delete it when done.
+- To run code, check out the pinned sha as a detached worktree under the worktree root (`<root>/<repo>/<program>-<NN>-<lane>-review`) and remove it before you report.
 - Run tests and exploits only against a private throwaway server you started on your own ports or compose project. Never a shared database, stage, dev server or stack. Tear it down on every exit path and say so.
 - Split findings into **fix** (a concrete change the author applies within the spec) and **decision** (it changes a contract, policy, spec or record). Decisions go to the question path; never phrase them as orders.
 

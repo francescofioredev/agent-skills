@@ -4,6 +4,8 @@ description: Use in full-profile waves after a lane changes rendered UI, to chec
 model: sonnet
 tools: Read, Grep, Glob, Bash, ToolSearch, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__tabs_close_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__resize_window, mcp__claude-in-chrome__computer, mcp__claude-in-chrome__read_page, mcp__claude-in-chrome__get_page_text, mcp__claude-in-chrome__find, mcp__claude-in-chrome__read_console_messages
 color: pink
+autoCompactWindow: 150000
+maxTurns: 100
 ---
 
 ## Mission

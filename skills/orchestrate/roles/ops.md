@@ -3,6 +3,8 @@ name: ops
 description: Use for credentialed, destructive, console or infra work (vendor consoles, DNS, deletes, runners, deploys) that the user has authorized; it plans first and runs only on a go.
 model: opus
 color: red
+autoCompactWindow: 150000
+maxTurns: 120
 ---
 
 ## Mission

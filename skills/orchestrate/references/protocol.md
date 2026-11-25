@@ -14,8 +14,11 @@ roles/_common.md               rules every role follows
 roles/<name>.md                one role: Claude agent frontmatter + tool-neutral body
 skills/orchestrate/SKILL.md    the orchestrate skill; ~/.claude/skills/orchestrate links here
 bin/fleet                      registry and wave CLI (python3, stdlib only)
+hooks/fleet-hook               sh launcher for `fleet hook`
 bin/sync-agents                installs roles into ~/.claude/agents/
+bin/publish-skill              copies skill, roles, CLI and protocol into agent-skills, scrubbed
 registry/owners.json           area -> owning session
+people.json                    org (GitHub owner for the open-PR signal) and people: id, github, hosts, accounts, session_prefix
 registry/numbers/<repo>.json   numbered-resource reservations per repo
 programs/<program>/README.md   repos, overlay path, standing rules
 programs/<program>/decisions.md  program-wide decisions, dated, append-only
@@ -35,6 +38,24 @@ A session id is `<host>/<tool>/<account>/<name>`, e.g. `laptop/claude/work/api-6
 - `tool`: `FLEET_TOOL`, else `claude` when `CLAUDECODE` is set, `codex` when any `CODEX_` variable is set, else `cli`.
 - `account`: `FLEET_ACCOUNT`, else the directory name under `~/.claude-accounts/` that `CLAUDE_CONFIG_DIR` points into, else `default`.
 - `name`: `--as <name>`, else `FLEET_NAME`. Commands that write the registry require a name.
+
+## Root resolution and person
+
+`fleet` finds the state repo from any cwd: `FLEET_ROOT`; else `$FLEET_WORKSPACE/fleet` when cwd is inside `$FLEET_WORKSPACE`; else the nearest ancestor `D` of cwd with `D/fleet/registry/owners.json` (so a worktree under `<workspace>/.worktrees/x` resolves); else the script's own repo. When nothing resolves, hooks exit 0 silently and other commands exit 3.
+
+A person is `FLEET_PERSON`, else looked up in `people.json` at the repo root (by host, account, or session-name prefix), else `unknown`. Claims record `person` and `bound` (the Claude session id from `FLEET_SESSION`). "Another person" means a different known `person`; legacy claims without one never count, and a session whose own person is `unknown` is never warned or blocked.
+
+## Hooks
+
+`hooks/fleet-hook <event>` (POSIX sh launcher, picks the first of `python3`, `python`, `py -3` that runs; `py -3` first on Git Bash) runs `fleet hook <event>` with the hook JSON on stdin. Hooks never block on the network, always exit 0 (except the pre-tool block), and say nothing when no state repo resolves. Command lines and the settings shape: the wave 45 contract `contracts/cli.md`.
+
+| Event | Does |
+|---|---|
+| `session-start` | sync (1.5 s timeout), writes `FLEET_SESSION` to `$CLAUDE_ENV_FILE`, prints at most 25 lines: claims held by others, open waves (`Status: open` in `state.md`), handoffs to you, the last 8 activity lines, open PRs by others |
+| `prompt` | heartbeats claims bound to this session (or, when `FLEET_NAME` is set, held under that session name, which also rebinds them after `/clear` or resume), at most every 10 min, reading only the local registry unless there is one to refresh (throttle state in `$FLEET_STATE_DIR`, default `~/.cache/fleet`); prints nothing |
+| `pre-tool` | maps Edit, Write, MultiEdit, NotebookEdit files and `git push`, `gh pr create|merge` to `<repo>:<path>`; warns on a live claim by another person, blocks (exit 2) when that claim is the whole repo |
+
+Claims older than 12 h show as stale and never block.
 
 ## Registry
 
@@ -80,6 +101,10 @@ All commands print plain lines for scripts; `--json` prints JSON.
 | `fleet wave current <program>` | print the newest wave dir |
 | `fleet decide <program> --as N -m <text>` | append a dated entry to the program's `decisions.md` |
 | `fleet checkpoint <program> [-m msg]` | commit and push everything under `programs/<program>/` |
+| `fleet whoami [--as N]` | print the session id and the person |
+| `fleet log <program> -m <text>` / `--tail N` | append to or tail `programs/<program>/activity.log` (`<ISO time>\t<person>\t<session>\t<text>`); `claim`, `release`, `decide`, `wave new` and `checkpoint` log automatically |
+| `fleet handoffs [--to P] [--open]` | list handoff files whose frontmatter has `to:` (and `status: open`) |
+| `fleet hook session-start\|prompt\|pre-tool` | hook entry points, see Hooks |
 
 Exit codes: `0` ok, `2` conflict (area owned, race lost after retries), `3` usage, `4` git failure.
 
@@ -101,6 +126,8 @@ Wave files (briefs, reports, state) are edited freely and pushed with `fleet che
   6. `## Stop`
 - Every role also follows `roles/_common.md`. `bin/sync-agents` writes `~/.claude/agents/<name>.md` as the role file followed by `_common.md`.
 - Codex reads this file through `~/.codex/AGENTS.md`. A Codex session acting in a role reads `roles/_common.md`, then `roles/<name>.md`.
+
+The Model column is the pin in the frontmatter, a fallback only: the orchestrator passes `model` at launch from the weight of the lane's work (orchestrate skill, Models).
 
 | Role | Model | Job |
 |---|---|---|

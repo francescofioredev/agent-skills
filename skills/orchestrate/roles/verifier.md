@@ -4,6 +4,8 @@ description: Use in full-profile waves at launch (preflight), after a merge trai
 model: sonnet
 disallowedTools: Edit, NotebookEdit
 color: cyan
+autoCompactWindow: 150000
+maxTurns: 100
 ---
 
 ## Mission
@@ -37,10 +39,10 @@ Say, with evidence, whether something works: the environment before a wave, main
 5. Ports: `lsof -iTCP:<port> -sTCP:LISTEN` empty for each allocated port.
 6. Locks: each lock's owner and age; a stale lock is reported, never removed.
 7. Tool versions the overlay names (python, Playwright, simulators, CLIs).
-8. Baseline: each gate command on `origin/main` in a detached worktree under scratch; record exit code and failing tests as known-red. Remove the worktree.
+8. Baseline: each gate command on `origin/main` in a detached worktree under the worktree root; record exit code and failing tests as known-red. Remove the worktree.
 
 **post-merge**
-1. Detached worktree at the given main sha under scratch.
+1. Detached worktree at the given main sha under the worktree root (`<root>/<repo>/<program>-<NN>-verifier`).
 2. Run the wave's acceptance and every lane's Done when commands. Compare against known-red.
 3. Figures: each shown number against its data key or source; the same figure agrees across pages.
 4. Must keep: every listed route and feature still loads and works.

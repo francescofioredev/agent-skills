@@ -3,6 +3,8 @@ name: doc-writer
 description: Use to draft a PADR, design doc or spec page through the repo's skills, or to record an accepted user decision into the records it touches.
 model: sonnet
 color: cyan
+autoCompactWindow: 150000
+maxTurns: 120
 ---
 
 ## Mission

@@ -15,7 +15,7 @@ It started as a written-down version of the manual approach: decide which phases
 ## When not to use it
 
 - **Small or sequential work.** Every spawn costs about 30k tokens before it does anything. Two independent parts is the floor; for one part, work in one session.
-- **Cost.** An early version spent more on orchestration and review than on code: in one day, 22% of spend was code, 32% reviews, 28% the orchestrator. Context re-reads were 58%. Now `lean` is the default (Sonnet lanes, one review per wave, 2-5 lanes) and `full` is for code that touches production, money or credentials. Gate 0 asks which one applies.
+- **Cost.** An early version spent more on orchestration and review than on code: in one day, 22% of spend was code, 32% reviews, 28% the orchestrator. Context re-reads were 58%. Now `lean` is the default (one review per wave, 2-5 lanes) and each lane's model follows the weight of its work, Opus for heavy and Sonnet for light and `full` is for code that touches production, money or credentials. Gate 0 asks which one applies.
 - **Permission prompts.** Lanes used to ask you to add allow rules before a wave. They no longer do; they run in the session's permission mode and report a refused action as a command for you. Mixed modes between peer sessions still hold messages until approved, so keep them aligned.
 - **Session limits.** A wave can hit the account's usage window. The skill pauses lanes above 95% and writes `state.md`, but a large wave can still stop you for the week.
 - **Small personal projects.** The fleet state repo can be more overhead than help there. A repo overlay can also force `full`, which costs more.
@@ -37,11 +37,13 @@ Any task with two or more independent parts, `/orchestrate`, and phrases such as
 |---|---|---|
 | For | personal tools, prototypes | public code, production, money, credentials, customer data |
 | Review | one static Sonnet review of the merged wave | deep review per PR (Opus), re-review of each delta |
-| UI | one 1440×900 screenshot per changed page | `ui-reviewer` against reference components |
+| UI | the implementer compares each reference board with its built page at the same viewports | `ui-reviewer` against reference components |
 | Merge | each implementer merges its own PR at green CI | a standing integrator owns the merge queue |
 | Planner | only with 3+ lanes or several repos | always |
 
-Gate 0 asks which profile applies. Every spawn costs about 30k tokens before it does any work, so `lean` keeps lanes few (2–5) and caps every context at about 150k.
+Gate 0 asks which profile applies. Every spawn costs about 30k tokens before it does any work, so `lean` keeps lanes few (2–5). Lanes compact at 150k and never wait on CI; the orchestrator runs on Opus and hands off at 150k.
+
+Lane worktrees live under `<workspace>/.worktrees`, never inside a repo. Whoever merges a lane removes its worktree, and a wave is `open`, `paused` or `closed`; closing it removes clean worktrees and tool caches.
 
 ## What is in the folder
 
