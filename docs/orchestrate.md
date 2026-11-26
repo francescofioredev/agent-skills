@@ -55,7 +55,7 @@ Lane worktrees live under `<workspace>/.worktrees`, never inside a repo. Whoever
 | `scripts/sync-agents` | installs the roles as Claude Code agents |
 | `references/protocol.md` | the state repo's protocol: layout, session ids, registry format, commands |
 | `references/linear.md` | Linear tracking: object model, who writes what, the overlay `## Linear` section, the manifest, setup and backfill |
-| `scripts/fleet-linear` | `fleet linear setup, plan, apply, status`: applies a manifest to Linear idempotently (Python 3, stdlib only) |
+| `scripts/fleet-linear` | `fleet linear setup, plan, apply, status` apply a manifest to Linear idempotently; `wave, ask, update, close` cover a wave's lane issues, questions, project update and close check (Python 3, stdlib only) |
 | `assets/templates/wave/` | files `fleet wave new` copies into a new wave |
 
 ## Setup
