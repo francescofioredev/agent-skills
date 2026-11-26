@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Run work as an orchestrator over parallel subagent lanes — Gate 0, a lean or full profile, role agents (implementer, code-reviewer, integrator, verifier…), fleet-backed state, tiered questions, one-writer integration — and bring the user only the questions lanes cannot settle. Default mode for any task with two or more independent parts, without being asked. Use on /orchestrate, or when the user says "in parallelo", "lane", "subagents", "orchestra", "più sessioni", "velocizza", "fallo in autonomia". Reads a per-repo overlay at <repo>/.claude/orchestrate.md.
+description: Run work as an orchestrator over parallel subagent lanes — Gate 0, a lean or full profile, role agents (implementer, code-reviewer, integrator, verifier…), fleet-backed state, tiered questions, one-writer integration — and bring the user only the questions lanes cannot settle. Default mode for any task with two or more independent parts, without being asked. Use on /orchestrate, or when the user says "in parallelo", "lane", "subagents", "orchestra", "più sessioni", "velocizza", "fallo in autonomia". Also tracks waves in Linear: "orchestrate linear setup" and "orchestrate linear backfill" (references/linear.md). Reads a per-repo overlay at <repo>/.claude/orchestrate.md.
 ---
 
 # orchestrate
@@ -193,7 +193,7 @@ A question is **tier A** when any trigger holds; otherwise it is **tier B**:
 - `full`: the `integrator` owns the queue and merges continuously in dependency order within the wave's authority. It never waits for your questions. After each merge train, the `verifier` runs the wave's acceptance on main. Red goes back to the owning lane.
 - `lean`: each implementer merges its own PR at green CI when you give it the go, in dependency order. After the last merge, spawn one `code-reviewer` with `Depth: static` on `git diff <wave base>..origin/main`; its fix findings go to one follow-up implementer.
 - A merged lane's worktree is removed at once by whoever merged it: the implementer in `lean`, the integrator in `full`.
-- After the wave: tracker reconciled (`tracker-writer`), `fleet use` for merged numbers, then close the wave (§11).
+- After the wave: tracker reconciled (one project update when the overlay has `## Linear`, else `tracker-writer`), `fleet use` for merged numbers, then close the wave (§11).
 
 ## 10 · Report to the user
 
@@ -216,6 +216,10 @@ A wave is `open` while lanes run, `paused` when work stops with handoffs to resu
 
 - Integration branches pushed; `state.md` written; the wave closed (§11) or set `Status: paused`; `fleet checkpoint`; `fleet release` for areas you no longer hold.
 - Offer, unasked, a paste-ready prompt for the next session or machine that points at the wave dir.
+
+## Linear
+
+When the overlay has a `## Linear` section with `Tracker: linear`, follow `references/linear.md`: the project goes in `plan.md`, one issue per lane is applied with `fleet linear apply` at launch, each brief carries its issue key and branch, and the wave ends with one project update. `orchestrate linear setup <repo|program>` and `orchestrate linear backfill <program…>` run the procedures of the same name in that file.
 
 ## Topology
 

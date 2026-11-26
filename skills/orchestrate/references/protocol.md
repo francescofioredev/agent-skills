@@ -20,6 +20,7 @@ bin/publish-skill              copies skill, roles, CLI and protocol into agent-
 registry/owners.json           area -> owning session
 people.json                    org (GitHub owner for the open-PR signal) and people: id, github, hosts, accounts, session_prefix
 registry/numbers/<repo>.json   numbered-resource reservations per repo
+registry/linear.json           Linear ids per workspace, keyed by manifest ref, written by `fleet linear`
 programs/<program>/README.md   repos, overlay path, standing rules
 programs/<program>/decisions.md  program-wide decisions, dated, append-only
 programs/<program>/waves/<NN>-<slug>/
@@ -81,6 +82,8 @@ Claims older than 12 h show as stale and never block.
 - `reserve` hands out the next contiguous block after `max(floor, highest non-released n)`.
 - States: `reserved`, then `used` once merged, or `released`.
 
+`registry/linear.json` maps each manifest `ref` to its Linear id, per workspace; its shape is in the orchestrate skill's `references/linear.md`. `fleet linear` saves it after every write, so a re-run creates nothing twice.
+
 ## Commands
 
 All commands print plain lines for scripts; `--json` prints JSON.
@@ -104,6 +107,9 @@ All commands print plain lines for scripts; `--json` prints JSON.
 | `fleet whoami [--as N]` | print the session id and the person |
 | `fleet log <program> -m <text>` / `--tail N` | append to or tail `programs/<program>/activity.log` (`<ISO time>\t<person>\t<session>\t<text>`); `claim`, `release`, `decide`, `wave new` and `checkpoint` log automatically |
 | `fleet handoffs [--to P] [--open]` | list handoff files whose frontmatter has `to:` (and `status: open`) |
+| `fleet linear setup <overlay> [-o F]` | turn an overlay's `## Linear` section into a manifest without issues |
+| `fleet linear plan <manifest> [--offline]` / `apply <manifest> [--yes]` | print the create/update/keep tree; `apply` writes it to Linear (exit `5` on an API error) |
+| `fleet linear status [<workspace>]` | counts per kind in `registry/linear.json` |
 | `fleet hook session-start\|prompt\|pre-tool` | hook entry points, see Hooks |
 
 Exit codes: `0` ok, `2` conflict (area owned, race lost after retries), `3` usage, `4` git failure.

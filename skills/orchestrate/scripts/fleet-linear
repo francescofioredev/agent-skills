@@ -1,0 +1,1053 @@
+#!/usr/bin/env python3
+"""fleet linear: setup, plan, apply and status for the Linear tracker (contract: skills/orchestrate/references/linear.md)."""
+
+import argparse
+import datetime as dt
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unicodedata
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+API = "https://api.linear.app/graphql"
+EXIT_OK, EXIT_USAGE, EXIT_API = 0, 3, 5
+
+TYPE_GROUP = "Type"
+DEFAULT_LABELS = ([{"name": n, "group": TYPE_GROUP} for n in ("feature", "bug", "design", "ops", "docs", "research")]
+                  + [{"name": n} for n in ("decision", "human", "blocked", "backfill")])
+PROJECT_STATUS = ("backlog", "planned", "started", "paused", "completed", "canceled")
+INITIATIVE_STATUS = ("Planned", "Active", "Completed")
+HEALTH = ("onTrack", "atRisk", "offTrack")
+DATE_FIELDS = {"project": ("startDate", "targetDate"), "issue": ("createdAt", "completedAt")}
+WAVE = re.compile(r"^\d+(\.\d+)?$")
+RANGE = re.compile(r"^(\d+)-(\d+)$")
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+KINDS = ("labels", "initiatives", "projects", "issues", "updates")
+
+
+def load_fleet():
+    path = Path(__file__).resolve().parent / "fleet"
+    loader = importlib.machinery.SourceFileLoader("fleet_cli", str(path))
+    spec = importlib.util.spec_from_loader("fleet_cli", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+fleet = load_fleet()
+
+
+class Fail(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+        self.msg = msg
+
+
+class ApiError(Exception):
+    pass
+
+
+Q_TEAM = "query Team($key: String!) { teams(filter: {key: {eq: $key}}) { nodes { id key } } }"
+Q_FIELDS = "query Fields($name: String!) { __type(name: $name) { inputFields { name } } }"
+Q_LABELS = "query Labels { issueLabels(first: 250) { nodes { id name isGroup team { id } parent { id } } } }"
+Q_INITIATIVE = "query Initiative($name: String!) { initiatives(filter: {name: {eq: $name}}) { nodes { id url } } }"
+Q_PROJECT = ("query Project($name: String!) { projects(filter: {name: {eq: $name}}) "
+             "{ nodes { id url initiatives { nodes { id } } } } }")
+Q_ISSUE = ("query Issue($project: ID!, $title: String!) { issues(filter: {project: {id: {eq: $project}}, "
+           "title: {eq: $title}}) { nodes { id identifier url branchName } } }")
+Q_STATES = "query States($team: ID!) { workflowStates(filter: {team: {id: {eq: $team}}}) { nodes { id name } } }"
+Q_STATUSES = "query ProjectStatuses { projectStatuses { nodes { id name type } } }"
+Q_VIEWER = "query Viewer { viewer { id } }"
+M_LABEL = ("mutation LabelCreate($input: IssueLabelCreateInput!) "
+           "{ issueLabelCreate(input: $input) { success issueLabel { id } } }")
+M_INITIATIVE = ("mutation InitiativeCreate($input: InitiativeCreateInput!) "
+                "{ initiativeCreate(input: $input) { success initiative { id url } } }")
+M_INITIATIVE_UPD = ("mutation InitiativeUpdate($id: String!, $input: InitiativeUpdateInput!) "
+                    "{ initiativeUpdate(id: $id, input: $input) { success } }")
+M_PROJECT = ("mutation ProjectCreate($input: ProjectCreateInput!) "
+             "{ projectCreate(input: $input) { success project { id url } } }")
+M_PROJECT_UPD = ("mutation ProjectUpdate($id: String!, $input: ProjectUpdateInput!) "
+                 "{ projectUpdate(id: $id, input: $input) { success } }")
+M_LINK_PROJECT = ("mutation InitiativeToProject($input: InitiativeToProjectCreateInput!) "
+                  "{ initiativeToProjectCreate(input: $input) { success } }")
+M_ISSUE = ("mutation IssueCreate($input: IssueCreateInput!) "
+           "{ issueCreate(input: $input) { success issue { id identifier url branchName } } }")
+M_ISSUE_UPD = ("mutation IssueUpdate($id: String!, $input: IssueUpdateInput!) "
+               "{ issueUpdate(id: $id, input: $input) { success } }")
+M_ATTACH = ("mutation AttachmentCreate($input: AttachmentCreateInput!) "
+            "{ attachmentCreate(input: $input) { success attachment { id } } }")
+M_UPDATE = ("mutation ProjectUpdateCreate($input: ProjectUpdateCreateInput!) "
+            "{ projectUpdateCreate(input: $input) { success projectUpdate { id } } }")
+
+
+def http_transport(key):
+    def call(query, variables):
+        body = json.dumps({"query": query, "variables": variables}).encode("utf-8")
+        req = urllib.request.Request(API, data=body, method="POST", headers={
+            "Authorization": key, "Content-Type": "application/json", "User-Agent": "fleet-linear"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            try:
+                data = json.loads(e.read().decode("utf-8"))
+            except ValueError:
+                raise ApiError("HTTP %d from the Linear API" % e.code)
+            if not data.get("errors"):
+                raise ApiError("HTTP %d from the Linear API" % e.code)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            raise ApiError("Linear API request failed: %s" % getattr(e, "reason", e))
+        if data.get("errors"):
+            raise ApiError("; ".join(str(x.get("message", "?")) for x in data["errors"]))
+        return data.get("data") or {}
+    return call
+
+
+def api_key(workspace):
+    key = os.environ.get("LINEAR_API_KEY", "").strip()
+    if key:
+        return key
+    if not shutil.which("security"):
+        return None
+    try:
+        # the key comes back on stdout only; the command line carries the service and workspace names
+        p = subprocess.run(["security", "find-generic-password", "-s", "fleet-linear", "-a", workspace, "-w"],
+                           capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (p.stdout.strip() or None) if p.returncode == 0 else None
+
+
+class Api:
+    def __init__(self, call):
+        self.call = call
+        self.cache = {}
+
+    def q(self, query, **variables):
+        return self.call(query, variables)
+
+    def m(self, query, field, **variables):
+        res = (self.call(query, variables) or {}).get(field) or {}
+        if not res.get("success"):
+            raise ApiError("%s did not succeed" % field)
+        return res
+
+    def memo(self, key, fn):
+        if key not in self.cache:
+            self.cache[key] = fn()
+        return self.cache[key]
+
+    def fields(self, type_name):
+        def get():
+            t = self.q(Q_FIELDS, name=type_name).get("__type") or {}
+            return {f["name"] for f in t.get("inputFields") or []} or None
+        return self.memo(("fields", type_name), get)
+
+    def team(self, key):
+        nodes = self.q(Q_TEAM, key=key)["teams"]["nodes"]
+        return nodes[0]["id"] if nodes else None
+
+    def labels(self):
+        return self.memo("labels", lambda: self.q(Q_LABELS)["issueLabels"]["nodes"])
+
+    def find_label(self, name, team_id, is_group):
+        hits = [l for l in self.labels() if l["name"].lower() == name.lower() and bool(l.get("isGroup")) == is_group
+                and (l.get("team") is None or l["team"]["id"] == team_id)]
+        hits.sort(key=lambda l: l.get("team") is not None)
+        return hits[0]["id"] if hits else None
+
+    def find_initiative(self, name):
+        nodes = self.q(Q_INITIATIVE, name=name)["initiatives"]["nodes"]
+        return nodes[0] if nodes else None
+
+    def find_project(self, name, initiative_id):
+        for n in self.q(Q_PROJECT, name=name)["projects"]["nodes"]:
+            if any(i["id"] == initiative_id for i in (n.get("initiatives") or {}).get("nodes") or []):
+                return n
+        return None
+
+    def find_issue(self, project_id, title):
+        nodes = self.q(Q_ISSUE, project=project_id, title=title)["issues"]["nodes"]
+        return nodes[0] if nodes else None
+
+    def states(self, team_id):
+        return self.memo(("states", team_id),
+                         lambda: {s["name"]: s["id"] for s in self.q(Q_STATES, team=team_id)["workflowStates"]["nodes"]})
+
+    def project_status(self, kind):
+        nodes = self.memo("pstatus", lambda: self.q(Q_STATUSES)["projectStatuses"]["nodes"])
+        return next((s["id"] for s in nodes if s.get("type") == kind), None)
+
+    def viewer(self):
+        return self.memo("viewer", lambda: self.q(Q_VIEWER)["viewer"]["id"])
+
+
+class Store:
+    def __init__(self, root):
+        self.path = root / "registry" / "linear.json"
+        self.data = fleet.load_json(self.path) or {}
+        self.data.setdefault("workspaces", {})
+        self.dirty = False
+
+    def ws(self, name):
+        w = self.data["workspaces"].setdefault(name, {})
+        for k in KINDS:
+            w.setdefault(k, {})
+        return w
+
+    def save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".linear.", suffix=".json", dir=str(self.path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(self.data, indent=2, sort_keys=True) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+        self.dirty = True
+
+
+def team_id(ws, key):
+    t = ws.get("team") or {}
+    if t.get("key") == key:
+        return t.get("id")
+    return (ws.get("teams") or {}).get(key)
+
+
+def set_team(ws, key, tid):
+    if not ws.get("team"):
+        ws["team"] = {"key": key, "id": tid}
+    elif ws["team"].get("key") != key:
+        ws.setdefault("teams", {})[key] = tid
+
+
+def commit(root, store, msg):
+    if not store.dirty:
+        return
+    try:
+        repo = fleet.Repo(root)
+    except fleet.FleetError:
+        fleet.warn("%s is not a git checkout; registry/linear.json written but not committed" % root)
+        return
+    if not repo.commit_paths([store.path], msg):
+        return
+    if not repo.remote():
+        fleet.warn("no remote configured; committed locally only")
+        return
+    try:
+        if not repo.push():
+            repo.pull()
+            if not repo.push():
+                fleet.warn("the remote keeps moving; registry committed locally, run fleet sync")
+    except fleet.FleetError as e:
+        fleet.warn("registry committed locally, push failed: %s" % e.msg)
+
+
+def digest(obj):
+    return hashlib.sha1(json.dumps(obj, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+
+
+def parse_ts(v):
+    t = dt.datetime.fromisoformat(v.replace("Z", "+00:00"))
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
+def label_specs(m):
+    """Labels the manifest needs: its own plus each default an issue names, groups first."""
+    own = {l["name"]: l for l in m.get("labels") or [] if isinstance(l, dict) and isinstance(l.get("name"), str)}
+    defaults = {l["name"]: l for l in DEFAULT_LABELS}
+    used = {n for i in m.get("issues") or [] if isinstance(i, dict) for n in i.get("labels") or [] if isinstance(n, str)}
+    wanted = dict(own)
+    for n in sorted(used):
+        if n not in wanted and n in defaults:
+            wanted[n] = defaults[n]
+    groups = sorted({l["group"] for l in wanted.values() if l.get("group")})
+    return [{"name": g, "isGroup": True} for g in groups if g not in wanted] + \
+           [{"name": n, "group": l.get("group")} for n, l in wanted.items()]
+
+
+def validate(m, ws):
+    errs = []
+
+    def err(ref, field, msg):
+        errs.append("%s: %s: %s" % (ref, field, msg))
+
+    if not isinstance(m, dict):
+        return ["manifest: -: not a JSON object"]
+    if m.get("version") != 1:
+        err("manifest", "version", "must be 1")
+    for f in ("workspace", "team"):
+        if not isinstance(m.get(f), str) or not m[f].strip():
+            err("manifest", f, "missing")
+    for k in KINDS:
+        if k in m and not isinstance(m[k], list):
+            err("manifest", k, "must be a list")
+            m[k] = []
+
+    def items(kind):
+        seen = set()
+        for n, it in enumerate(m.get(kind) or []):
+            ref = it.get("ref") if isinstance(it, dict) else None
+            where = ref if isinstance(ref, str) and ref else "%s[%d]" % (kind, n)
+            if not isinstance(it, dict):
+                err(where, "-", "not an object")
+                continue
+            if kind != "labels":
+                if not isinstance(ref, str) or not ref:
+                    err(where, "ref", "missing")
+                elif ref in seen:
+                    err(where, "ref", "duplicate")
+                seen.add(ref)
+            yield where, it
+
+    def text(where, it, field, required=True):
+        v = it.get(field)
+        if v is None:
+            if required:
+                err(where, field, "missing")
+            return
+        if not isinstance(v, str) or (required and not v.strip()):
+            err(where, field, "must be a non-empty string")
+
+    label_names = set()
+    for n, (where, l) in enumerate(items("labels")):
+        where = "labels[%d]" % n
+        text(where, l, "name")
+        text(where, l, "group", required=False)
+        if isinstance(l.get("name"), str):
+            label_names.add(l["name"])
+    label_names |= {l["name"] for l in DEFAULT_LABELS}
+
+    initiatives = set(ws["initiatives"])
+    for where, i in items("initiatives"):
+        text(where, i, "name")
+        text(where, i, "description", required=False)
+        if i.get("status") is not None and i["status"] not in INITIATIVE_STATUS:
+            err(where, "status", "must be one of %s" % ", ".join(INITIATIVE_STATUS))
+        initiatives.add(i.get("ref"))
+
+    projects = set(ws["projects"])
+    for where, p in items("projects"):
+        text(where, p, "name")
+        text(where, p, "description", required=False)
+        if p.get("initiative") not in initiatives:
+            err(where, "initiative", "unknown initiative %r (not in the manifest or the registry)" % p.get("initiative"))
+        if p.get("status") is not None and p["status"] not in PROJECT_STATUS:
+            err(where, "status", "must be one of %s" % ", ".join(PROJECT_STATUS))
+        for f in DATE_FIELDS["project"]:
+            v = p.get(f)
+            if v is not None:
+                try:
+                    if not isinstance(v, str) or not DAY.match(v):
+                        raise ValueError
+                    dt.date.fromisoformat(v)
+                except ValueError:
+                    err(where, f, "must be a date YYYY-MM-DD")
+        w = p.get("waves")
+        if w is not None and (not isinstance(w, list) or not all(isinstance(x, str) and x for x in w)):
+            err(where, "waves", "must be a list of wave refs")
+        projects.add(p.get("ref"))
+
+    now = dt.datetime.now(dt.timezone.utc)
+    for where, i in items("issues"):
+        text(where, i, "title")
+        text(where, i, "description", required=False)
+        text(where, i, "state", required=False)
+        if i.get("project") not in projects:
+            err(where, "project", "unknown project %r (not in the manifest or the registry)" % i.get("project"))
+        if i.get("assignee") not in (None, "me"):
+            err(where, "assignee", 'must be null or "me"')
+        labels = i.get("labels") or []
+        if not isinstance(labels, list):
+            err(where, "labels", "must be a list")
+        else:
+            for name in labels:
+                if name not in label_names:
+                    err(where, "labels", "unknown label %r" % name)
+        stamps = {}
+        for f in DATE_FIELDS["issue"]:
+            v = i.get(f)
+            if v is None:
+                continue
+            try:
+                stamps[f] = parse_ts(v)
+            except (TypeError, ValueError, AttributeError):
+                err(where, f, "must be an ISO 8601 date-time")
+                continue
+            if stamps[f] > now:
+                err(where, f, "is in the future")
+        if len(stamps) == 2 and stamps["completedAt"] < stamps["createdAt"]:
+            err(where, "completedAt", "is before createdAt")
+        links = i.get("links") or []
+        if not isinstance(links, list):
+            err(where, "links", "must be a list")
+        else:
+            for k, l in enumerate(links):
+                if not isinstance(l, dict) or not isinstance(l.get("url"), str) or not re.match(r"^https?://", l["url"]):
+                    err(where, "links[%d].url" % k, "must be an http(s) URL")
+                elif l.get("title") is not None and not isinstance(l["title"], str):
+                    err(where, "links[%d].title" % k, "must be a string")
+
+    for where, u in items("updates"):
+        text(where, u, "body")
+        if u.get("project") not in projects:
+            err(where, "project", "unknown project %r (not in the manifest or the registry)" % u.get("project"))
+        if u.get("health") not in HEALTH:
+            err(where, "health", "must be one of %s" % ", ".join(HEALTH))
+    return errs
+
+
+def read_manifest(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as e:
+        raise Fail(EXIT_USAGE, "%s: %s" % (path, e.strerror))
+    except ValueError as e:
+        raise Fail(EXIT_USAGE, "manifest: -: not valid JSON (%s)" % e)
+
+
+class Plan:
+    def __init__(self):
+        self.rows = []
+        self.items = []
+        self.adopted = 0
+
+    def add(self, depth, action, kind, title, ref=None, notes=(), **data):
+        row = {"depth": depth, "action": action, "kind": kind, "title": title, "ref": ref, "notes": list(notes)}
+        self.rows.append(row)
+        if action:
+            self.items.append(dict(row, **data))
+        return row
+
+    def counts(self):
+        c = {"create": 0, "update": 0, "keep": 0}
+        for it in self.items:
+            c[it["action"]] += 1
+        return c
+
+
+def date_notes(kind, obj, fields):
+    """Date fields the API has no input for, or that make no sense alone: dropped, with a note each."""
+    drop, notes = [], []
+    type_name = {"project": "ProjectCreateInput", "issue": "IssueCreateInput"}[kind]
+    for f in DATE_FIELDS[kind]:
+        if obj.get(f) is None:
+            continue
+        if fields is not None and f not in fields:
+            drop.append(f)
+            notes.append("%s dropped: not in %s; kept in the description" % (f, type_name))
+        elif f == "completedAt" and obj.get("createdAt") is None:
+            drop.append(f)
+            notes.append("completedAt dropped: needs createdAt; kept in the description")
+    return drop, notes
+
+
+def build_plan(m, ws, api):
+    """Walk the manifest in dependency order; with an API, look up and adopt what already exists by name."""
+    p = Plan()
+    errs = []
+    tkey = m["team"]
+    tid = team_id(ws, tkey)
+    if tid is None and api:
+        tid = api.team(tkey)
+        if tid is None:
+            raise Fail(EXIT_USAGE, "manifest: team: no team with key %r in this workspace" % tkey)
+        set_team(ws, tkey, tid)
+        p.adopted += 1
+    head = "workspace %s · team %s" % (m["workspace"], tkey)
+    if not api:
+        head += " · offline: nothing looked up in Linear"
+    p.add(0, None, "head", head)
+
+    specs = label_specs(m)
+    if specs:
+        p.add(0, None, "head", "labels")
+    for l in specs:
+        name, group, is_group = l["name"], l.get("group"), bool(l.get("isGroup"))
+        title = "%s (group)" % name if is_group else ("%s/%s" % (group, name) if group else name)
+        notes = []
+        if name in ws["labels"]:
+            act = "keep"
+        else:
+            found = api.find_label(name, tid, is_group) if api else None
+            if found:
+                ws["labels"][name] = found
+                p.adopted += 1
+                act, notes = "keep", ["found in Linear"]
+            else:
+                act = "create"
+        p.add(1, act, "label", title, notes=notes, name=name, group=group, is_group=is_group)
+
+    pfields = api.fields("ProjectCreateInput") if api else None
+    ifields = api.fields("IssueCreateInput") if api else None
+    states = api.states(tid) if api else None
+    shown_projects = set()
+
+    by_init = {}
+    for pr in m.get("projects") or []:
+        by_init.setdefault(pr["initiative"], []).append(pr)
+    by_proj = {}
+    for it in m.get("issues") or []:
+        by_proj.setdefault(it["project"], []).append(it)
+    upd_by_proj = {}
+    for u in m.get("updates") or []:
+        upd_by_proj.setdefault(u["project"], []).append(u)
+
+    def reconcile(entry_map, ref, payload, finder):
+        """create, update or keep; an object found in Linear is adopted and updated once to match the manifest."""
+        s = digest(payload)
+        entry = entry_map.get(ref)
+        if entry:
+            return ("keep" if entry.get("sum") == s else "update"), s, []
+        found = finder() if finder else None
+        if found:
+            entry_map[ref] = found
+            p.adopted += 1
+            return "update", s, ["found in Linear"]
+        return "create", s, []
+
+    def plan_project(pr, init_id):
+        ref = pr["ref"]
+        shown_projects.add(ref)
+        payload = {k: pr.get(k) for k in ("name", "description", "status")}
+        finder = (lambda: pick(api.find_project(pr["name"], init_id), ("id", "url"))) if api and init_id else None
+        act, s, notes = reconcile(ws["projects"], ref, payload, finder)
+        drop, dn = date_notes("project", pr, pfields)
+        if act == "create":
+            notes += dn
+        if api and pr.get("status") and not api.project_status(pr["status"]):
+            notes.append("status dropped: no project status of type %s" % pr["status"])
+        waves = pr.get("waves") or []
+        if waves:
+            notes.append("waves %s" % ", ".join(waves))
+        p.add(1, act, "project", pr["name"], ref, notes, obj=pr, sum=s, drop=drop)
+        plan_children(ref, 2)
+
+    def plan_children(pref, depth):
+        pid = (ws["projects"].get(pref) or {}).get("id")
+        for it in by_proj.get(pref, []):
+            ref = it["ref"]
+            if states is not None and it.get("state") and it["state"] not in states:
+                errs.append('%s: state: no status "%s" in team %s' % (ref, it["state"], tkey))
+            payload = {"title": it["title"], "description": it.get("description"), "state": it.get("state"),
+                       "labels": sorted(it.get("labels") or [])}
+            finder = (lambda: issue_entry(api.find_issue(pid, it["title"]))) if api and pid else None
+            act, s, notes = reconcile(ws["issues"], ref, payload, finder)
+            drop, dn = date_notes("issue", it, ifields)
+            if act == "create":
+                notes += dn
+            p.add(depth, act, "issue", it["title"], ref, notes, obj=it, sum=s, drop=drop)
+            known = set((ws["issues"].get(ref) or {}).get("links") or [])
+            for l in it.get("links") or []:
+                p.add(depth + 1, "keep" if l["url"] in known else "create", "link",
+                      "link %s" % (l.get("title") or l["url"]), ref, obj=l)
+        for u in upd_by_proj.get(pref, []):
+            act = "keep" if u["ref"] in ws["updates"] else "create"
+            p.add(depth, act, "update", "update %s" % u["health"], u["ref"], obj=u)
+
+    for ini in m.get("initiatives") or []:
+        ref = ini["ref"]
+        payload = {k: ini.get(k) for k in ("name", "description", "status")}
+        finder = (lambda: pick(api.find_initiative(ini["name"]), ("id", "url"))) if api else None
+        act, s, notes = reconcile(ws["initiatives"], ref, payload, finder)
+        p.add(0, act, "initiative", ini["name"], ref, notes, obj=ini, sum=s)
+        init_id = (ws["initiatives"].get(ref) or {}).get("id")
+        for pr in by_init.pop(ref, []):
+            plan_project(pr, init_id)
+    for iref, prs in by_init.items():
+        p.add(0, None, "head", "initiative %s (in the registry)" % iref)
+        init_id = (ws["initiatives"].get(iref) or {}).get("id")
+        for pr in prs:
+            plan_project(pr, init_id)
+    for pref in sorted(set(by_proj) | set(upd_by_proj)):
+        if pref not in shown_projects:
+            p.add(0, None, "head", "project %s (in the registry)" % pref)
+            plan_children(pref, 1)
+    if errs:
+        raise Fail(EXIT_USAGE, "\n".join(errs))
+    return p
+
+
+def pick(node, keys):
+    return {k: node.get(k) for k in keys} if node else None
+
+
+def issue_entry(node):
+    if not node:
+        return None
+    return {"id": node["id"], "identifier": node.get("identifier"), "url": node.get("url"),
+            "branch": node.get("branchName"), "links": []}
+
+
+COLORS = {"create": "32", "update": "33", "keep": "2"}
+
+
+def render(p, color):
+    out = []
+    for r in p.rows:
+        pad = "  " * r["depth"]
+        if r["action"] is None:
+            out.append(pad + r["title"])
+            continue
+        act = "%-6s" % r["action"]
+        if color:
+            act = "\033[%sm%s\033[0m" % (COLORS[r["action"]], act)
+        line = "%s%s  %s" % (pad, act, r["title"])
+        if r["ref"] and r["kind"] not in ("link",):
+            line += "  [%s]" % r["ref"]
+        out.append(line)
+        for n in r["notes"]:
+            out.append("%s        · %s" % (pad, n))
+    c = p.counts()
+    out.append("%d create, %d update, %d keep" % (c["create"], c["update"], c["keep"]))
+    return "\n".join(out)
+
+
+def describe(text, fields):
+    """Linear caps a project or initiative description at 255 chars; longer text goes to content."""
+    text = text or ""
+    if len(text) <= 255 or (fields is not None and "content" not in fields):
+        return {"description": text[:255]} if text else {}
+    first = text.strip().splitlines()[0]
+    return {"description": first[:254] + "…" if len(first) > 255 else first, "content": text}
+
+
+def with_dates(desc, obj, drop):
+    if not drop:
+        return desc
+    tail = "Dates: " + ", ".join("%s %s" % (f, obj[f]) for f in drop)
+    return (desc + "\n\n" + tail) if desc else tail
+
+
+def create_dated(api, mutation, field, inp, obj, drop_fields, desc_key="description"):
+    """Create; when the API refuses with date fields present, drop them into the description and retry once."""
+    try:
+        return api.m(mutation, field, input=inp)
+    except ApiError as e:
+        dated = [f for f in drop_fields if f in inp]
+        if not dated:
+            raise
+        fleet.warn("%s refused (%s); retrying without %s" % (field, e, ", ".join(dated)))
+        for f in dated:
+            inp.pop(f)
+        inp[desc_key] = with_dates(inp.get(desc_key), obj, dated)
+        return api.m(mutation, field, input=inp)
+
+
+def execute(p, m, ws, api, store):
+    tid = team_id(ws, m["team"])
+    writes = 0
+    for it in p.items:
+        if it["action"] == "keep":
+            continue
+        kind, obj = it["kind"], it.get("obj")
+        if kind == "label":
+            inp = {"name": it["name"]}
+            if it["is_group"]:
+                inp["isGroup"] = True
+            if it["group"]:
+                inp["parentId"] = ws["labels"][it["group"]]
+            ws["labels"][it["name"]] = api.m(M_LABEL, "issueLabelCreate", input=inp)["issueLabel"]["id"]
+        elif kind == "initiative":
+            inp = dict(name=obj["name"], **describe(obj.get("description"), api.fields("InitiativeCreateInput")))
+            if obj.get("status"):
+                inp["status"] = obj["status"]
+            if it["action"] == "create":
+                node = api.m(M_INITIATIVE, "initiativeCreate", input=inp)["initiative"]
+                ws["initiatives"][it["ref"]] = {"id": node["id"], "url": node.get("url"), "sum": it["sum"]}
+            else:
+                api.m(M_INITIATIVE_UPD, "initiativeUpdate", id=ws["initiatives"][it["ref"]]["id"], input=inp)
+                ws["initiatives"][it["ref"]]["sum"] = it["sum"]
+        elif kind == "project":
+            ref = it["ref"]
+            fields = api.fields("ProjectCreateInput")
+            inp = dict(name=obj["name"], **describe(obj.get("description"), fields))
+            status = api.project_status(obj["status"]) if obj.get("status") else None
+            if status:
+                inp["statusId"] = status
+            init_id = ws["initiatives"][obj["initiative"]]["id"]
+            if it["action"] == "create":
+                inp["teamIds"] = [tid]
+                for f in DATE_FIELDS["project"]:
+                    if obj.get(f) is not None and f not in it["drop"]:
+                        inp[f] = obj[f]
+                key = "content" if "content" in inp else "description"
+                inp[key] = with_dates(inp.get(key), obj, it["drop"])
+                node = create_dated(api, M_PROJECT, "projectCreate", inp, obj, DATE_FIELDS["project"], key)["project"]
+                # saved before linking, without sum, so a crash here re-links on the next apply
+                ws["projects"][ref] = {"id": node["id"], "url": node.get("url")}
+                store.save()
+                api.m(M_LINK_PROJECT, "initiativeToProjectCreate", input={"initiativeId": init_id, "projectId": node["id"]})
+            else:
+                entry = ws["projects"][ref]
+                api.m(M_PROJECT_UPD, "projectUpdate", id=entry["id"], input=inp)
+                if "sum" not in entry:
+                    try:
+                        api.m(M_LINK_PROJECT, "initiativeToProjectCreate", input={"initiativeId": init_id, "projectId": entry["id"]})
+                    except ApiError:
+                        pass
+            ws["projects"][ref]["sum"] = it["sum"]
+        elif kind == "issue":
+            ref = it["ref"]
+            inp = {"title": obj["title"]}
+            if obj.get("description"):
+                inp["description"] = obj["description"]
+            if obj.get("state"):
+                inp["stateId"] = api.states(tid)[obj["state"]]
+            if obj.get("labels"):
+                inp["labelIds"] = [ws["labels"][n] for n in obj["labels"]]
+            if it["action"] == "create":
+                inp["teamId"] = tid
+                inp["projectId"] = ws["projects"][obj["project"]]["id"]
+                if obj.get("assignee") == "me":
+                    inp["assigneeId"] = api.viewer()
+                for f in DATE_FIELDS["issue"]:
+                    if obj.get(f) is not None and f not in it["drop"]:
+                        inp[f] = obj[f]
+                inp["description"] = with_dates(inp.get("description"), obj, it["drop"])
+                if not inp["description"]:
+                    inp.pop("description")
+                node = create_dated(api, M_ISSUE, "issueCreate", inp, obj, DATE_FIELDS["issue"])["issue"]
+                ws["issues"][ref] = dict(issue_entry(node), sum=it["sum"])
+            else:
+                api.m(M_ISSUE_UPD, "issueUpdate", id=ws["issues"][ref]["id"], input=inp)
+                ws["issues"][ref]["sum"] = it["sum"]
+        elif kind == "link":
+            entry = ws["issues"][it["ref"]]
+            inp = {"issueId": entry["id"], "url": obj["url"], "title": obj.get("title") or obj["url"]}
+            api.m(M_ATTACH, "attachmentCreate", input=inp)
+            entry.setdefault("links", []).append(obj["url"])
+        elif kind == "update":
+            inp = {"projectId": ws["projects"][obj["project"]]["id"], "body": obj["body"], "health": obj["health"]}
+            node = api.m(M_UPDATE, "projectUpdateCreate", input=inp)["projectUpdate"]
+            ws["updates"][it["ref"]] = {"id": node["id"]}
+        store.save()
+        writes += 1
+    return writes
+
+
+def slug(s):
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
+def linear_section(text):
+    out, fence, inside = [], False, False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            fence = not fence
+            if inside:
+                out.append(line)
+            continue
+        if not fence and re.match(r"#{1,2}\s", line):
+            if inside:
+                break
+            if re.match(r"##\s+Linear\s*$", line):
+                inside = True
+                continue
+        if inside and not fence:
+            out.append(line)
+    return out if inside else None
+
+
+def parse_refs(text, programs, where):
+    if text.strip().lower() in ("(none)", "none", ""):
+        return []
+    out = []
+    for group in text.split(";"):
+        toks = [t for t in re.split(r"[,\s]+", group.strip()) if t]
+        if not toks:
+            continue
+        if WAVE.match(toks[0]) or RANGE.match(toks[0]):
+            if len(programs) != 1:
+                raise Fail(EXIT_USAGE, "%s: Projects: %r names no program and Programs lists %d" % (where, group.strip(), len(programs)))
+            prog = programs[0]
+        else:
+            prog = toks.pop(0)
+            if prog not in programs:
+                raise Fail(EXIT_USAGE, "%s: Projects: program %r is not in Programs (%s)" % (where, prog, ", ".join(programs)))
+            if not toks:
+                raise Fail(EXIT_USAGE, "%s: Projects: no waves after %r" % (where, prog))
+        for t in toks:
+            r = RANGE.match(t)
+            if WAVE.match(t):
+                out.append("%s/%s" % (prog, t))
+            elif r:
+                a, b = int(r.group(1)), int(r.group(2))
+                if b < a:
+                    raise Fail(EXIT_USAGE, "%s: Projects: range %r runs backwards" % (where, t))
+                out += ["%s/%s" % (prog, str(n).zfill(len(r.group(1)))) for n in range(a, b + 1)]
+            else:
+                raise Fail(EXIT_USAGE, "%s: Projects: %r is not a wave or a range" % (where, t))
+    return list(dict.fromkeys(out))
+
+
+def default_program(path):
+    parts = path.resolve().parts
+    if path.name == "README.md" and len(parts) >= 3 and parts[-3] == "programs":
+        return parts[-2]
+    if path.name == "orchestrate.md" and len(parts) >= 3 and parts[-2] == ".claude":
+        return parts[-3]
+    return None
+
+
+def setup_manifest(path, program=None):
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        raise Fail(EXIT_USAGE, "%s: %s" % (path, e.strerror))
+    lines = linear_section(text)
+    if lines is None:
+        raise Fail(EXIT_USAGE, "%s: no ## Linear section" % path)
+    fields, projects, cur = {}, [], None
+    for line in lines:
+        mm = re.match(r"^(\s*)[-*]\s+(.*)$", line)
+        if not mm:
+            continue
+        body = mm.group(2).replace("`", "").strip()
+        if not mm.group(1):
+            key, _, val = body.partition(":")
+            cur = key.strip().lower()
+            fields[cur] = val.strip()
+        elif cur == "projects":
+            name, sep, refs = body.rpartition(":")
+            if not sep or not name.strip():
+                raise Fail(EXIT_USAGE, "%s: Projects: %r is not <name>: <refs>" % (path, body))
+            projects.append((name.strip(), refs.strip()))
+    tracker = (fields.get("tracker") or "linear").lower()
+    if tracker in ("github", "none"):
+        return None, "Tracker: %s" % tracker
+    if tracker != "linear":
+        raise Fail(EXIT_USAGE, "%s: Tracker: must be linear, github or none" % path)
+    for f in ("workspace", "team", "initiative"):
+        if not fields.get(f):
+            raise Fail(EXIT_USAGE, "%s: %s: missing" % (path, f.capitalize()))
+    programs = [p for p in re.split(r"[,\s]+", fields.get("programs", "")) if p]
+    if program:
+        programs = programs or [program]
+    if not programs:
+        own = default_program(path)
+        if not own:
+            raise Fail(EXIT_USAGE, "%s: Programs: missing and the file is not a program README or repo overlay; pass --program" % path)
+        programs = [own]
+    iref = program or programs[0]
+    m = {"version": 1, "workspace": fields["workspace"], "team": fields["team"],
+         "labels": [dict(l) for l in DEFAULT_LABELS], "initiatives": [{"ref": iref, "name": fields["initiative"]}],
+         "projects": [], "issues": [], "updates": []}
+    extra = fields.get("labels", "")
+    if extra.lower() not in ("", "(none)", "none"):
+        for name in (x.strip() for x in extra.split(",")):
+            if name and name not in {l["name"] for l in m["labels"]}:
+                m["labels"].append({"name": name})
+    seen = set()
+    for name, refs in projects:
+        ref = "%s/%s" % (iref, slug(name))
+        if ref in seen:
+            raise Fail(EXIT_USAGE, "%s: Projects: two projects slug to %s" % (path, ref))
+        seen.add(ref)
+        m["projects"].append({"ref": ref, "name": name, "initiative": iref,
+                              "waves": parse_refs(refs, programs, "%s: %s" % (path, name))})
+    return m, None
+
+
+def make_api(workspace, transport):
+    if transport:
+        return Api(transport)
+    key = api_key(workspace)
+    return Api(http_transport(key)) if key else None
+
+
+def load_checked(m, store):
+    name = m.get("workspace") if isinstance(m, dict) else None
+    ws = store.ws(name) if isinstance(name, str) and name.strip() else {k: {} for k in KINDS}
+    errs = validate(m, ws)
+    if errs:
+        raise Fail(EXIT_USAGE, "\n".join(errs))
+    return store.ws(m["workspace"])
+
+
+def workspace_of(m):
+    name = m.get("workspace") if isinstance(m, dict) else None
+    return name if isinstance(name, str) else ""
+
+
+def cmd_setup(args, root, transport):
+    m, skip = setup_manifest(Path(args.file).expanduser(), args.program)
+    if skip:
+        print("fleet linear: %s in %s; skipped" % (skip, args.file), file=sys.stderr)
+        return EXIT_OK
+    text = json.dumps(m, indent=2, ensure_ascii=False) + "\n"
+    if args.output:
+        out = Path(args.output).expanduser()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+        print(out)
+    else:
+        sys.stdout.write(text)
+    return EXIT_OK
+
+
+def locked(root):
+    try:
+        repo = fleet.Repo(root)
+    except fleet.FleetError:
+        return None, None
+    lock = fleet.Lock(repo)
+    lock.__enter__()
+    try:
+        repo.pull()
+    except fleet.FleetError as e:
+        fleet.warn("could not pull the state repo: %s" % e.msg)
+    return repo, lock
+
+
+def cmd_plan(args, root, transport):
+    m = read_manifest(args.manifest)
+    api = None if args.offline else make_api(workspace_of(m), transport)
+    repo, lock = locked(root) if api else (None, None)
+    try:
+        store = Store(root)
+        ws = load_checked(m, store)
+        try:
+            p = build_plan(m, ws, api)
+        except ApiError as e:
+            raise Fail(EXIT_API, "Linear API: %s" % e)
+        print(render(p, color_on()))
+        if p.adopted:
+            store.save()
+            commit(root, store, "linear: adopt %d existing objects for %s" % (p.adopted, Path(args.manifest).name))
+            print("adopted %d existing objects into registry/linear.json" % p.adopted)
+    finally:
+        if lock:
+            lock.__exit__(None, None, None)
+    return EXIT_OK
+
+
+def cmd_apply(args, root, transport):
+    m = read_manifest(args.manifest)
+    workspace = workspace_of(m)
+    api = make_api(workspace, transport)
+    if not api:
+        raise Fail(EXIT_USAGE, "no API key: set LINEAR_API_KEY or run security add-generic-password -s fleet-linear -a %s -w" % workspace)
+    repo, lock = locked(root)
+    store = Store(root)
+    try:
+        ws = load_checked(m, store)
+        try:
+            p = build_plan(m, ws, api)
+            print(render(p, color_on()))
+            if p.adopted:
+                store.save()
+            todo = sum(1 for it in p.items if it["action"] != "keep")
+            if not todo:
+                print("nothing to write")
+                commit(root, store, "linear: adopt %d existing objects for %s" % (p.adopted, Path(args.manifest).name))
+                return EXIT_OK
+            if not args.yes:
+                if not sys.stdin.isatty():
+                    raise Fail(EXIT_USAGE, "refusing to write without --yes when stdin is not a terminal")
+                if input("apply %d writes to Linear? [y/N] " % todo).strip().lower() not in ("y", "yes"):
+                    commit(root, store, "linear: adopt %d existing objects for %s" % (p.adopted, Path(args.manifest).name))
+                    print("nothing written")
+                    return EXIT_OK
+            writes = 0
+            try:
+                writes = execute(p, m, ws, api, store)
+            finally:
+                commit(root, store, "linear: apply %s (%d writes)" % (Path(args.manifest).name, writes))
+            print("%d writes; registry/linear.json updated" % writes)
+        except ApiError as e:
+            raise Fail(EXIT_API, "Linear API: %s (registry holds every write made so far; rerun to continue)" % e)
+    finally:
+        if lock:
+            lock.__exit__(None, None, None)
+    return EXIT_OK
+
+
+def cmd_status(args, root, transport):
+    store = Store(root)
+    spaces = store.data["workspaces"]
+    if args.workspace:
+        if args.workspace not in spaces:
+            raise Fail(EXIT_USAGE, "no workspace %r in registry/linear.json" % args.workspace)
+        spaces = {args.workspace: spaces[args.workspace]}
+    rows = {}
+    for name, w in sorted(spaces.items()):
+        teams = ([w["team"]["key"]] if w.get("team") else []) + sorted(w.get("teams") or {})
+        rows[name] = {"teams": teams, "labels": len(w.get("labels") or {}), "initiatives": len(w.get("initiatives") or {}),
+                      "projects": len(w.get("projects") or {}), "issues": len(w.get("issues") or {}),
+                      "links": sum(len(i.get("links") or []) for i in (w.get("issues") or {}).values()),
+                      "updates": len(w.get("updates") or {})}
+    if args.json:
+        print(json.dumps(rows, indent=2, sort_keys=True))
+    elif not rows:
+        print("registry/linear.json: no workspaces")
+    else:
+        for name, r in rows.items():
+            print("%s  team %s  " % (name, ",".join(r["teams"]) or "-") +
+                  "  ".join("%s %d" % (k, r[k]) for k in ("labels", "initiatives", "projects", "issues", "links", "updates")))
+    return EXIT_OK
+
+
+def color_on():
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="fleet linear", description=__doc__,
+                                epilog="Exit codes: 0 ok, 3 usage or invalid manifest, 4 git failure, 5 Linear API failure.")
+    p.add_argument("--json", action="store_true", help="status as JSON")
+    sub = p.add_subparsers(dest="cmd", metavar="<command>")
+    sub.required = True
+    sp = sub.add_parser("setup", help="the ## Linear section of an overlay or program README, as a manifest")
+    sp.add_argument("file")
+    sp.add_argument("-o", "--output", help="write the manifest here instead of stdout")
+    sp.add_argument("--program", help="the program the file belongs to, when Programs is missing")
+    sp.set_defaults(fn=cmd_setup)
+    sp = sub.add_parser("plan", help="validate a manifest and print create/update/keep per item")
+    sp.add_argument("manifest")
+    sp.add_argument("--offline", action="store_true", help="never call the API, even with a key")
+    sp.set_defaults(fn=cmd_plan)
+    sp = sub.add_parser("apply", help="write the manifest to Linear in dependency order")
+    sp.add_argument("manifest")
+    sp.add_argument("--yes", action="store_true", help="do not ask before writing")
+    sp.set_defaults(fn=cmd_apply)
+    sp = sub.add_parser("status", help="counts per kind from registry/linear.json")
+    sp.add_argument("workspace", nargs="?")
+    sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="as JSON")
+    sp.set_defaults(fn=cmd_status)
+    return p
+
+
+def main(argv=None, transport=None):
+    args = build_parser().parse_args(argv)
+    try:
+        root = fleet.root_dir()
+        if root is None:
+            raise Fail(EXIT_USAGE, "no fleet state repo found; set FLEET_ROOT")
+        return args.fn(args, root, transport)
+    except Fail as e:
+        for line in e.msg.splitlines():
+            print("error: %s" % line, file=sys.stderr)
+        return e.code
+    except fleet.FleetError as e:
+        print("error: %s" % e.msg, file=sys.stderr)
+        return e.code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
