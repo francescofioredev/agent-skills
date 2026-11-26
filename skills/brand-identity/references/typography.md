@@ -6,7 +6,7 @@ Contents: 1 Choosing faces · 2 Reading character · 3 Personality map · 4 Scal
 
 **Owner-supplied fonts win.** If the client already uses a face, owns a licence or brings a lettering sample, start from it. Check it against the hard filters (section 8, step 4) and show what fails; replace it only if the client agrees after seeing the failure.
 
-**Shortlist before you pick.** Never name a face as the choice before the client has seen a rendered shortlist: `node scripts/type-specimen.mjs <out-dir> --text "<brand name>" --fonts "<A>,<B>,<C>" --png` puts the candidates side by side at 16-160 px on light and dark. Typography was the largest time sink in past projects because faces were picked from memory and rejected on sight.
+**Shortlist before you pick.** Never name a face as the choice before the client has seen a rendered shortlist: `node scripts/type-specimen.mjs <out-dir> --text "<brand name>" --fonts "<A>,<B>,<C>" --png` puts the candidates side by side at 16-160 px on light and dark. A line too wide for the board is shrunk and labelled with the real size and the asked one, e.g. `149 (160)`; judge that line at its real size. Typography was the largest time sink in past projects because faces were picked from memory and rejected on sight.
 
 **Weights and custom faces** (a heavier cut of an existing face, a custom letter, a renamed fork) follow [type-build.md](type-build.md): interpolate between real masters with `font-weight.py`, review coverage glyph by glyph, and respect OFL Reserved Font Names. Never draw letterforms as SVG paths or in code from scratch; they never match the face's drawing.
 
