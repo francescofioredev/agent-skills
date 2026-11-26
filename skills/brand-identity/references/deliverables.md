@@ -25,14 +25,20 @@ Give exact values for everything, never "a warm blue". Treat latitude as a dial,
 ```
 brand/
   brief.md  decisions.md  guidelines.md
-  tokens/brand.tokens.json   tokens/theme.css
+  tokens/brand.tokens.json   tokens/tokens.css
   logo/svg/{name}_{primary|stacked|mark|wordmark}_{color|black|white}.svg
   logo/png/ same names, _512 and @2x, transparent
   logo/pdf/ print vectors (CMYK/Pantone only if printing)
-  icons/ favicon.svg, favicon.ico (16/32/48), apple-touch-icon.png (180), icon-192.png, icon-512.png, icon-maskable-512.png (safe-zone padding)
+  icons/ favicon.svg, favicon.ico (16/32/48), apple-touch-icon.png (180), icon-192.png, icon-512.png, icon-maskable-512.png (mark inside a 25/32 circle)
   social/ avatar_1080.png (safe inside a circle), og-default.png (1200x630)
   fonts/FONTS.md   licence + source URL per family
 ```
+
+**Build it, don't hand-write it.** Phase 7 runs two scripts from the brand file, so every value in the kit traces back to one source:
+- `node scripts/tokens-build.mjs brand/brand.json brand/tokens` writes `brand.tokens.json` (DTCG) and `tokens.css`. It exits 1 when a text role pair is under 4.5:1 (`--no-fail` reports only); fix the colour in the brand file and rerun, never patch the output.
+- `node scripts/kit-export.mjs brand/kit.json brand` writes every logo form × ink as SVG and PNG, the favicons (16-512, apple-touch, maskable with the mark inside a 25/32 circle) and the social images.
+
+Open the favicons, the maskable icon and the social images before handing over. Hand-edit an exported file only for a one-off the scripts cannot make, and log it in `decisions.md`.
 
 Adapt this to the repo's existing conventions. Kebab-case or snake_case, but one scheme only, with no spaces. If the project already has a `brand/` or design folder, use it.
 
@@ -125,6 +131,6 @@ If the project already has a token file (for example seed tokens in a global sty
 
 - Every file named in the guidelines exists on disk.
 - Every logo SVG has outlined text, a viewBox and no rasters.
-- Tokens parse and have no broken aliases (`node -e "JSON.parse(require('fs').readFileSync('brand/tokens/brand.tokens.json'))"` at least).
+- `tokens-build.mjs` ran clean on the final brand file: tokens parse, no broken aliases, every text pair at 4.5:1 or an owner override logged.
 - The contrast matrix passes.
 - No hex or px value in the applications is missing from the tokens. Grep the applications for hex colours and compare them with the token file.

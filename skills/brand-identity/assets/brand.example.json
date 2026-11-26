@@ -3,7 +3,9 @@
   "tagline": "One line from the brief",
   "logo": {
     "lockup": "logo/svg/example_primary_color.svg",
-    "mark": "logo/svg/example_mark_color.svg"
+    "mark": "logo/svg/example_mark_color.svg",
+    "stacked": "logo/svg/example_stacked_color.svg",
+    "wordmark": "logo/svg/example_wordmark_color.svg"
   },
   "colors": {
     "paper": "#f7f2ea",

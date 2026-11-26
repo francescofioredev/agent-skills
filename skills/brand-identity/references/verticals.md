@@ -1,6 +1,6 @@
 # Applications by vertical (phase 6)
 
-Contents: 1 Method for any vertical · 2 Ten vertical sheets · 3 Building the mockups · 4 Realistic mood scenes
+Contents: 1 Method for any vertical · 2 Ten vertical sheets · 3 Building the mockups · 4 Realistic mockups
 
 Where a brand is met, and under which production limits, depends on the business. A wine label and a thermal receipt test an identity in completely different ways. Pick the touchpoints from the business's real journey, always include its two hardest tests, and render them.
 
@@ -105,30 +105,27 @@ Each sheet gives the touchpoints that matter, the hardest tests, the category co
 
 1. Write a brand file following `assets/brand.example.json`:
    - name;
-   - logo SVG paths (`lockup`, `mark`);
+   - logo SVG paths (`lockup`, `mark`, `stacked`, `wordmark`); narrow formats such as labels, tags and bottle necks use `stacked`;
    - colours (`paper`, `surface`, `ink`, `muted`, `brand`, `onBrand`, `dark`, `onDark`);
    - fonts (`display`, `text`, an optional Google Fonts URL);
    - radius;
    - real copy for the vertical: product names, prices, menu items, people, contacts.
 2. Run `node scripts/mockups.mjs brand.json <out-dir> --only <ids> --png`. It writes `mockups.html` and, with headless Chrome, `mockups.png`.
-3. Open the PNG with Read and judge every tile against the system. Use real copy, never placeholder text, because names and prices change how a label or a menu reads.
+3. Open the PNG and judge every tile against the system: list the defects (logo too small, text clipped, contrast low), fix them, rerun, then show. Use real copy, never placeholder text, because names and prices change how a label or a menu reads.
 4. A touchpoint missing from the templates (a van, a branding iron, a woven label) gets a custom HTML/SVG tile in the same style. Its limit from the table in section 1 must be visible in the tile (one colour, coarse, small).
 
 Flat mockups are the **verification** layer. They use the real tokens, fonts and SVGs, so what passes here is what will be produced.
 
-## 4. Realistic mood scenes
+## 4. Realistic mockups
 
-Photoreal scenes (the bottle in the cellar, the sign on the stone facade) help the client feel the brand. They are **illustrative only, never verification**: the image model can distort the artwork.
+When a client says "mockup" they usually mean a photo: the bottle on their table, the sign on their facade. Flat SVG mockups did not satisfy that request. Realistic mockups are built in two steps so the artwork stays exact.
 
-- **Tool:** `scripts/scene.sh <out.png> "<scene>" [flat-mockup.png ...]`. It asks ChatGPT's image model through the Codex CLI using the user's ChatGPT login, with no API key. If the session has expired, the script says so; the user then runs `codex login`.
-- **Ask first.** Each scene uses the user's ChatGPT quota. Generate 1-3 scenes only after the flat mockups pass, and only when the user agrees.
-- **Pass the real artwork.** Crop the relevant flat mockup tile (`magick mockups.png -crop WxH+X+Y tile.png`) and attach it as a reference, so the model places the real label or sign instead of inventing one. Without a reference, ask for blank surfaces.
-- **Write the scene like a photographer's brief:**
-  - subject and surface;
-  - setting from the sacred facts (the real stone, light, landscape);
-  - time of day and light direction;
-  - camera height and lens feel;
-  - mood words from the attributes;
-  - what must not appear.
-- **Inspect every result.** Discard any image where the logo, text or colours changed. Present the survivors labelled "illustrative scene".
-- **Fallbacks:** if Codex is unavailable, Figma's `generate_image` (also GPT image models; costs Figma AI credits, needs a Figma file) or flat mockups only.
+1. **Scene from real photos.** Generate the scene with the client's real property photos as references, never an invented place: `scripts/scene.sh <out.png> "<scene>" --photo photos/facade.jpg --look-file brand/look.txt --ratio 3:2`. Ask for the surface blank (a plain label, an empty sign board) so the model has nothing to invent.
+2. **Composite the real artwork.** Image models blur and misspell labels, so never let them draw the logo or text. Export the flat artwork as PNG and place it on the blank surface: `scripts/composite.sh scene.png label.png out.png --quad x1,y1,x2,y2,x3,y3,x4,y4` (the four corners of the blank surface in scene pixels; add `--cylinder <strength>` for bottles and jars).
+
+Rules:
+- **One shared LOOK.** Write the light, lens, colour grade, film feel and time of day once in `brand/look.txt` and pass it to every scene with `--look-file`. Scenes made with different looks read as different brands.
+- **Write the scene like a photographer's brief:** subject and surface; setting from the sacred facts; camera height and lens feel; mood words from the attributes; what must not appear.
+- **Ask first.** Each scene uses the user's image quota. Make 1-3 scenes only after the flat mockups pass, and only when the user agrees.
+- **Inspect every result** at real size: the surface geometry, the light on the artwork, the edges of the composite. Discard any scene that changed the place itself (a wrong window, an extra floor). Label survivors "illustrative scene".
+- **Tool fallbacks.** `scene.sh` uses the Codex CLI with the user's ChatGPT login (`codex login` if expired). When Codex is not available, use any image-generation tool the session has, with the same photos, LOOK and blank-surface brief, and still composite the artwork yourself. With no image tool at all, hand the user the prompt, the LOOK and the reference photos so they can generate the scene, then composite what they bring back.
