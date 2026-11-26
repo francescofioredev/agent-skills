@@ -11,6 +11,7 @@ if [ $# -lt 5 ]; then echo "$usage" >&2; exit 2; fi
 scene="$1"; art="$2"; out="$3"; shift 3
 quad=""; cyl="0"; feather="1.2"; light="0.8"
 while [ $# -gt 0 ]; do
+  case "$1" in --quad|--cylinder|--feather|--light) [ $# -ge 2 ] || { echo "$1 needs a value" >&2; echo "$usage" >&2; exit 2; } ;; esac
   case "$1" in
     --quad) quad="${2:-}"; shift 2 ;;
     --cylinder) cyl="${2:-}"; shift 2 ;;
@@ -25,7 +26,12 @@ if [ -z "${y4:-}" ] || [ -n "${extra:-}" ]; then echo "--quad needs 8 numbers: x
 awk -v c="$cyl" 'BEGIN{ exit !(c >= 0 && c <= 0.95) }' || { echo "--cylinder must be between 0 and 0.95" >&2; exit 2; }
 
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
-read -r SW SH <<<"$(magick identify -format '%w %h' "$scene")"
+read -r SW SH <<<"$(magick identify -format '%w %h' "$scene")" || { echo "Cannot read scene image: $scene" >&2; exit 2; }
+for v in "$x1" "$y1" "$x2" "$y2" "$x3" "$y3" "$x4" "$y4"; do
+  [[ "$v" =~ ^[0-9]+$ ]] || { echo "--quad values must be non-negative integers, got '$v'" >&2; exit 2; }
+done
+for v in "$x1" "$x2" "$x3" "$x4"; do [ "$v" -lt "$SW" ] || { echo "--quad x $v is outside the scene width $SW" >&2; exit 2; }; done
+for v in "$y1" "$y2" "$y3" "$y4"; do [ "$v" -lt "$SH" ] || { echo "--quad y $v is outside the scene height $SH" >&2; exit 2; }; done
 read -r bx by bw bh <<<"$(awk -v q="$x1 $y1 $x2 $y2 $x3 $y3 $x4 $y4" 'BEGIN{ n=split(q,a," "); x0=y0=1e9; X=Y=-1e9
   for (i=1;i<=n;i+=2){ if(a[i]<x0)x0=a[i]; if(a[i]>X)X=a[i]; if(a[i+1]<y0)y0=a[i+1]; if(a[i+1]>Y)Y=a[i+1] }
   printf "%d %d %d %d", x0, y0, X-x0+1, Y-y0+1 }')"

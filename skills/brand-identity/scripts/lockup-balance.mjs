@@ -105,7 +105,7 @@ async function measure(p) {
 function place(p, m, x, y, s, extra) {
   const t = 'translate(' + f(x - m.x * s) + ' ' + f(y - m.y * s) + ') scale(' + Number(s.toPrecision(6)) + ')';
   if (p.kind === 'text') {
-    return '<g transform="' + t + '"><text x="0" y="0" font-family="' + esc(p.family) + '" font-weight="' + p.weight + '" font-style="' + p.style +
+    return '<g transform="' + t + '"><text x="0" y="0" font-family="' + esc(p.family) + '" font-weight="' + esc(p.weight) + '" font-style="' + esc(p.style) +
       '" font-size="100" letter-spacing="' + f(p.tracking * 100 + (extra || 0)) + '" fill="currentColor">' + esc(p.text) + '</text></g>';
   }
   return '<g transform="' + t + '"><g ' + p.attrs + '>' + p.inner + '</g></g>';
@@ -154,7 +154,7 @@ function svgAt(c, hpx, attr) {
   CFG.variants.forEach((v, i) => {
     const c = compose(v.values, M);
     const cell = (theme, hpx, tag) => '<div class="cell ' + theme + (theme === 'dark' && CFG.recolorDark ? ' recolor' : '') +
-      '" style="background:' + T[theme].bg + ';color:' + T[theme].ink + '"><span>' + tag + '</span>' + svgAt(c, hpx) + '</div>';
+      '" style="background:' + esc(T[theme].bg) + ';color:' + esc(T[theme].ink) + '"><span>' + tag + '</span>' + svgAt(c, hpx) + '</div>';
     rows.push('<section class="row"><div class="label"><b>' + esc(v.label) + '</b>' + esc(v.rest) + (v.base ? '<i>base</i>' : '') + '</div>' +
       cell('light', CFG.real, 'H ' + CFG.real + 'px') + cell('light', CFG.small, 'H ' + CFG.small + 'px') +
       cell('dark', CFG.real, 'dark') + cell('dark', CFG.small, 'dark small') + '</section>');
@@ -225,7 +225,7 @@ function main() {
     const vb = dom.match(new RegExp(`<svg [^>]*data-export="${i}"[^>]*viewBox="([^"]+)"`))?.[1] || dom.match(new RegExp(`<svg [^>]*viewBox="([^"]+)"[^>]*data-export="${i}"`))?.[1];
     const slug = String(values[i]).replace(/[^\w.-]/g, '');
     const out = join(resolve(outDir), `${lever}-${slug}.svg`);
-    writeFileSync(out, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" color="${cfg.themes.light.ink}">${style}${svg}</svg>\n`);
+    writeFileSync(out, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" color="${esc(cfg.themes.light.ink)}">${style}${svg}</svg>\n`);
     console.log(out);
   }
   if (args.includes('--png')) {
