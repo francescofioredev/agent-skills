@@ -154,6 +154,7 @@ Leftovers (a pending commit, an approval not given, a human-only step not done) 
 - `fleet linear apply <manifest> [--yes]`: makes the writes in dependency order (team, labels, initiative, projects, issues, links, updates) and records each in the registry. Creates what is missing; updates title, description, state, status and labels of what the registry knows; never deletes. Asks before writing unless `--yes`.
 - `fleet linear status [<workspace>]`: counts per kind from the registry.
 - `fleet linear wave|ask|update|close <wave dir> …`: the wave steps, see New waves.
+- `fleet linear start <wave dir> [<lane>…]` and `fleet linear done <wave dir> <lane>… [--canceled]`: move lane issues to In Progress, or to Done or Canceled. Status only; each takes `--dry-run`, reads the live state, and never moves an issue backwards (an issue already further along is reported as `keep`).
 
 The API key comes from the macOS Keychain entry of the manifest's workspace (`security find-generic-password -s fleet-linear -a <workspace> -w`), else `LINEAR_API_KEY`, which may belong to another workspace. It is never printed, logged or written to a file. Store it once with `security add-generic-password -s fleet-linear -a <workspace> -w`.
 
@@ -182,6 +183,8 @@ One issue per wave, never per lane, and nothing below that. Waves still open bec
 `plan.md` names the project on a `Linear: <project ref>` line (`<workspace>/<project ref>` when the ref is in two workspaces; `none` to skip). The commands below build manifests and run them through plan/apply, so nothing is hand-written and a rerun never duplicates. `wave`, `ask` and `update` take `--dry-run`.
 
 - **As soon as the user approves the wave table**, even when the launch comes later: `fleet linear wave <wave dir>`. One issue per lane of the wave table (ref `<program>/<wave dir>/<lane>`, title `W<NN> · <lane>: <goal>`, Type label from the role, Todo, no assignee). It writes the `## Linear` block (`lane · issue · branch`) into `state.md` and an `Issue: <KEY> · branch: <branch>` line at the top of each brief. Rerun it after adding a lane.
+- **Once the lanes are launched**: `fleet linear start <wave dir> [<lane>…]`. Moves the lane issues (every lane in the `state.md` `## Linear` block when none is named) to In Progress. The GitHub integration only moves an issue once a PR is attached, so without this a lane stays Todo until its PR opens. An issue already In Review, Done or Canceled is left alone.
 - **When a tier-A question or a human-only step arises**: `fleet linear ask <wave dir> --decision|--human "<title>" [-m <body> | --body-file <path>]`. One issue assigned to you, labelled `decision` or `human`, citing the wave; it prints the key and URL. Without a body it uses the Decision (context, options, recommendation, consequences) or Human step (command, why, done when) skeleton.
 - **At wave end**: `fleet linear update <wave dir> --health on-track|at-risk|off-track -m <3–5 lines>`. One project update per wave; a rerun edits it.
+- **A lane that ends without a PR** (design, research, harvest): `fleet linear done <wave dir> <lane>… [--canceled]`. Moves the issue to Done, or Canceled. A PR lane is moved by the GitHub integration.
 - **Before marking the wave closed**: `fleet linear close <wave dir>`. Changes nothing; exit `4` lists the lane issues not Done or Canceled, exit `0` when all are.
