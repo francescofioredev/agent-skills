@@ -36,10 +36,14 @@ Any element on this list is allowed only when `decisions.md` traces it to a sacr
 
 ## Rubric (before presenting)
 
+**Look before you report.** Before anything reaches the user, render it and look at it yourself: the mark at 24 px and 128 px, every board and mockup at real size. List the defects you see (clipped text, a mark floating off centre, a low-contrast pair, a misspelt word), fix them, rerun, and only then show it. A board shown with a defect you could have seen costs the client's trust and a round.
+
 **Gates** (any failure blocks):
 - **G1** All defined text/surface pairs pass WCAG AA in light and dark, computed with `palette.mjs check`, not eyeballed.
 - **G2** The logo or favicon mark reads at 16px and in one colour, judged on the rendered sheet.
 - **G3** Every referenced asset exists, and the tokens have no broken aliases.
+
+**Owner override.** The owner's explicit pick may override a G1 or G2 failure (a supplied colour that misses AA on one surface, a frozen mark that blurs at 16px). Show the failure with its number, offer the nearest fix, and if they keep their pick, log it in `decisions.md` with the measured value, the gate it fails and their words. Then restrict the failing use in the guidelines (e.g. "brand on paper: large text only"). G3 is never overridden.
 
 **Scored**, 0 (fail), 1 (weak) or 2 (pass) each. Present only at 20/28 or more, and say which items scored 1.
 
