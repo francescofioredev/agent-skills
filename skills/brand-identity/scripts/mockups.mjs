@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Flat application mockups built from a brand file, rendered to HTML and (optionally) PNG via headless Chrome.
 // Usage: node mockups.mjs <brand.json> <out-dir> [--only id,id,...] [--png] [--list]
+// brand.logo {lockup, mark, stacked?, wordmark?}: SVG paths, loaded into brand._logos[kind] = {svg, ratio}; narrow mockups use stacked.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -23,16 +24,26 @@ function loadSvg(file) {
   return { svg, ratio };
 }
 
+// Fallback order when a brand lacks the asked kind.
+const LOGO_CHAIN = { lockup: ['lockup', 'wordmark', 'mark'], stacked: ['stacked', 'lockup', 'mark'], wordmark: ['wordmark', 'lockup', 'mark'], mark: ['mark', 'lockup'] };
+
+// size: a height in px, or [maxW, maxH] to fit a box.
 function makeLogo(brand) {
-  return (kind, color, h, extra = '') => {
-    const asset = brand._logos[kind] || brand._logos.lockup || brand._logos.mark;
+  const L = (kind, color, size, extra = '') => {
+    const asset = (LOGO_CHAIN[kind] || [kind, 'lockup', 'mark']).map((k) => brand._logos[k]).find(Boolean);
+    const [maxW, maxH] = Array.isArray(size) ? size : [Infinity, size];
     if (!asset) {
-      return `<span style="font-family:var(--display);font-size:${Math.round(h * 0.7)}px;line-height:1;color:${color};${extra}">${esc(brand.name)}</span>`;
+      const fs = Math.round(Math.min(maxH * 0.7, maxW / Math.max(1, String(brand.name || '').length) * 1.6));
+      return `<span style="font-family:var(--display);font-size:${fs}px;line-height:1;color:${color};${extra}">${esc(brand.name)}</span>`;
     }
+    const h = Math.round(Math.min(maxH, maxW / asset.ratio));
     const w = Math.round(h * asset.ratio);
     const svg = asset.svg.replace('<svg', `<svg style="width:${w}px;height:${h}px;display:block"`);
     return `<span style="display:inline-block;color:${color};width:${w}px;height:${h}px;${extra}">${svg}</span>`;
   };
+  // Narrow slots: the stacked lockup fitted to a box when the brand has one, else the old kind and height.
+  L.narrow = (color, box, kind, h, extra = '') => (brand._logos.stacked ? L('stacked', color, box, extra) : L(kind, color, h, extra));
+  return L;
 }
 
 const MOCKUPS = {
@@ -98,7 +109,7 @@ const MOCKUPS = {
     <div style="position:absolute;left:40px;top:140px;font:12px var(--text);color:var(--muted)">actual size: 16 · 32 · 180 (apple-touch)</div>
     <div style="position:absolute;left:40px;top:170px;display:flex;gap:30px;align-items:end">
       ${L('mark', 'var(--brand)', 16)}${L('mark', 'var(--brand)', 32)}
-      <span style="width:180px;height:180px;background:var(--brand);border-radius:40px;display:flex;align-items:center;justify-content:center">${L('mark', 'var(--on-brand)', 110)}</span></div>`,
+      <span style="width:180px;height:180px;background:var(--brand);border-radius:40px;display:flex;align-items:center;justify-content:center">${L.narrow('var(--on-brand)', [140, 130], 'mark', 110)}</span></div>`,
 
   'business-card': (b, L, c) => `
     <div class="card" style="left:20px;top:100px;width:280px;height:176px;background:var(--brand);display:flex;align-items:center;justify-content:center">${L('lockup', 'var(--on-brand)', 64)}</div>
@@ -132,7 +143,7 @@ const MOCKUPS = {
       <path d="M66 8h28v10h-2v90c0 46 38 62 38 92v186c0 8-6 14-14 14H44c-8 0-14-6-14-14V200c0-30 38-46 38-92V18h-2z" fill="${b.bottle || '#1f2a22'}"/>
       <rect x="66" y="8" width="28" height="64" fill="var(--brand)"/></svg>
     <div style="position:absolute;left:266px;top:248px;width:88px;height:112px;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 4px;text-align:center">
-      ${L('lockup', 'var(--ink)', 36)}
+      ${L.narrow('var(--ink)', [78, 58], 'lockup', [78, 36])}
       <div style="font:600 7px/1.2 var(--display);color:var(--ink)">${esc(c.product || '')}</div>
       <div style="font:5px/1.3 var(--text);color:var(--muted)">${esc(c.productDetail || '')}</div></div>
     <div style="position:absolute;left:430px;top:300px;font:11px var(--text);color:var(--muted)">75cl, true proportion</div>`,
@@ -142,7 +153,7 @@ const MOCKUPS = {
       <rect x="44" y="10" width="112" height="34" rx="6" fill="var(--brand)"/>
       <rect x="30" y="44" width="140" height="206" rx="26" fill="${b.jarFill || '#b98a2e'}" opacity=".9"/></svg>
     <div style="position:absolute;left:255px;top:170px;width:110px;height:110px;border-radius:50%;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center">
-      ${L('mark', 'var(--brand)', 28)}<div style="font:600 9px var(--display);color:var(--ink)">${esc(c.jarProduct || c.product || '')}</div>
+      ${L.narrow('var(--brand)', [72, 48], 'mark', 28)}<div style="font:600 9px var(--display);color:var(--ink)">${esc(c.jarProduct || c.product || '')}</div>
       <div style="font:6px var(--text);color:var(--muted)">${esc(c.jarDetail || '')}</div></div>`,
 
   'wrap-sticker': (b, L, c) => `
@@ -153,7 +164,7 @@ const MOCKUPS = {
 
   'price-tag': (b, L, c) => `
     <div class="card" style="left:150px;top:110px;width:320px;height:190px;background:var(--paper);padding:20px 24px;display:flex;flex-direction:column;justify-content:space-between;border-left:10px solid var(--brand)">
-      <div style="display:flex;justify-content:space-between">${L('mark', 'var(--brand)', 26)}<span style="font:10px var(--text);color:var(--muted)">${esc(c.origin || '')}</span></div>
+      <div style="display:flex;justify-content:space-between">${L.narrow('var(--brand)', [110, 56], 'mark', 26)}<span style="font:10px var(--text);color:var(--muted)">${esc(c.origin || '')}</span></div>
       <div style="font:500 22px/1.1 var(--display);color:var(--ink)">${esc(c.tagProduct || c.product || '')}</div>
       <div style="font:600 34px var(--text);color:var(--ink);font-variant-numeric:tabular-nums">${esc(c.price || '')} <span style="font:400 14px var(--text);color:var(--muted)">${esc(c.unit || '')}</span></div></div>`,
 
@@ -178,9 +189,9 @@ const MOCKUPS = {
 
   'key-card': (b, L, c) => `
     <div class="card" style="left:40px;top:120px;width:300px;height:190px;background:var(--brand);padding:20px;display:flex;flex-direction:column;justify-content:space-between">
-      ${L('mark', 'var(--on-brand)', 40)}<div style="font:12px var(--text);color:var(--on-brand)">${esc(c.room || 'Room 12')}</div></div>
+      ${L.narrow('var(--on-brand)', [150, 96], 'mark', 40)}<div style="font:12px var(--text);color:var(--on-brand)">${esc(c.room || 'Room 12')}</div></div>
     <div style="position:absolute;left:400px;top:90px;width:120px;height:240px;border-radius:60px 60px 18px 18px;background:var(--paper);box-shadow:0 2px 6px #0003;display:flex;flex-direction:column;align-items:center;padding-top:22px;gap:30px">
-      <span style="width:18px;height:18px;border-radius:50%;background:#0002"></span>${L('mark', 'var(--brand)', 46)}
+      <span style="width:18px;height:18px;border-radius:50%;background:#0002"></span>${L.narrow('var(--brand)', [92, 92], 'mark', 46)}
       <span style="font:500 30px var(--display);color:var(--ink)">${esc((c.room || '12').replace(/\D/g, '') || '12')}</span></div>`,
 
   'email-signature': (b, L, c) => `
@@ -267,7 +278,7 @@ figcaption{height:${CAPTION}px;padding-top:8px;font:12px system-ui;color:#555}
     const chrome = findChrome();
     if (!chrome) {
       console.error('No Chrome/Chromium found (set CHROME=/path). Open the HTML in a browser and screenshot it instead.');
-      process.exit(1);
+      process.exit(2);
     }
     const pngPath = join(resolve(outDir), 'mockups.png');
     execFileSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
