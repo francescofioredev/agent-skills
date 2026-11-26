@@ -4,6 +4,12 @@ Contents: 1 Choosing faces · 2 Reading character · 3 Personality map · 4 Scal
 
 ## 1. Choosing faces
 
+**Owner-supplied fonts win.** If the client already uses a face, owns a licence or brings a lettering sample, start from it. Check it against the hard filters (section 8, step 4) and show what fails; replace it only if the client agrees after seeing the failure.
+
+**Shortlist before you pick.** Never name a face as the choice before the client has seen a rendered shortlist: `node scripts/type-specimen.mjs <out-dir> --text "<brand name>" --fonts "<A>,<B>,<C>" --png` puts the candidates side by side at 16-160 px on light and dark. Typography was the largest time sink in past projects because faces were picked from memory and rejected on sight.
+
+**Weights and custom faces** (a heavier cut of an existing face, a custom letter, a renamed fork) follow [type-build.md](type-build.md): interpolate between real masters with `font-weight.py`, review coverage glyph by glyph, and respect OFL Reserved Font Names. Never draw letterforms as SVG paths or in code from scratch; they never match the face's drawing.
+
 - Start from the brand attributes and their "not" list, not from a font list or from what looks nice.
 - Default to one well-made family (a superfamily or a wide variable font). Add a second only for a distinct role, such as display or mono. Two families at most, or three if mono has a real job. Every extra family is another download.
 - A text face must have regular, italic and bold, low-to-moderate stroke contrast, open apertures and a generous x-height. Display-only faces fail this test.
@@ -109,11 +115,12 @@ When used as the default, these signal template or AI design: Inter, Roboto, Ari
 
 1. Write the type brief: attributes, the "not" list, languages, media, budget, and 3 references to avoid.
 2. Map attributes to categories (section 3) and decide the roles. Default to 2 roles, 1 family if possible.
-3. Shortlist 3 candidates per role, skipping section 6.
+3. Shortlist up to 3 candidates per role, skipping section 6, and render them with `type-specimen.mjs` before anyone picks. Supplied fonts enter the shortlist first.
 4. Apply the hard filters: glyph coverage, regular + italic + bold for text, tabular figures if prices matter, licence allows web and subsetting.
 5. Build a specimen page with real content: the brand name, a real two-line headline, 3 paragraphs at body size, a price table, nav, a button, a caps label and the glyph string. Screenshot it at 360 and 1440px.
 6. Run two tests:
    - **Swap test:** replace the faces with Inter. If the page feels the same, the choice has no character.
    - **Squint test:** blur the page. The hierarchy must still read.
-7. Build the scale (Utopia), then set line-height and tracking per step.
-8. Define tokens (`--font-display`, `--font-text`, `--font-mono`, `--step-*`, line-height and tracking per step), load the fonts, and measure CLS and font bytes.
+7. If a needed weight or glyph is missing, build it per [type-build.md](type-build.md) and run `font-weight.py coverage` before using it.
+8. Build the scale (Utopia), then set line-height and tracking per step.
+9. Define tokens (`--font-display`, `--font-text`, `--font-mono`, `--step-*`, line-height and tracking per step), load the fonts, and measure CLS and font bytes.
