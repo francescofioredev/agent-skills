@@ -7,7 +7,7 @@
       "name": "brand-studio",
       "source": "./",
       "description": "Brand identity toolkit: strategy, logo, colour, type, mockups, tokens and asset kit.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "strict": false,
       "skills": ["./skills/brand-identity"]
     }
