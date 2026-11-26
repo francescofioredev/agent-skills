@@ -110,9 +110,13 @@ All commands print plain lines for scripts; `--json` prints JSON.
 | `fleet linear setup <overlay> [-o F]` | turn an overlay's `## Linear` section into a manifest without issues |
 | `fleet linear plan <manifest> [--offline]` / `apply <manifest> [--yes]` | print the create/update/keep tree; `apply` writes it to Linear (exit `5` on an API error) |
 | `fleet linear status [<workspace>]` | counts per kind in `registry/linear.json` |
+| `fleet linear wave <wave dir> [--dry-run]` | one issue per lane of `plan.md`; writes the keys into `state.md` and the briefs |
+| `fleet linear ask <wave dir> --decision\|--human "<title>" [-m T\|--body-file F] [--dry-run]` | one `decision` or `human` issue assigned to me; prints key and URL |
+| `fleet linear update <wave dir> --health on-track\|at-risk\|off-track -m T\|--body-file F [--dry-run]` | the wave's one project update; a rerun edits it |
+| `fleet linear close <wave dir>` | lists lane issues not Done or Canceled (exit `4`); changes nothing |
 | `fleet hook session-start\|prompt\|pre-tool` | hook entry points, see Hooks |
 
-Exit codes: `0` ok, `2` conflict (area owned, race lost after retries), `3` usage, `4` git failure.
+Exit codes: `0` ok, `2` conflict (area owned, race lost after retries), `3` usage, `4` git failure. `fleet linear` uses `4` for open lane issues (`close`) and `5` for an API error.
 
 ## Write protocol
 

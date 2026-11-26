@@ -102,7 +102,7 @@ Settle, in one `AskUserQuestion`:
 - `full`, or `lean` with 3+ lanes or more than one repo: spawn `planner` (foreground, `model` from Models: Opus for 3+ lanes) with the goal, the issues, the overlay path and the wave dir. Its prompt asks for a model per lane with a one-line reason. It returns `plan.md`, briefs, a hot-file matrix, the proposed model per lane, placeholder number ranges, the preflight list, human-only steps and at most 4 tier-A questions. The model choice stays yours: correct the planner's proposal where you weigh a lane differently. When answers change the plan, edit `plan.md` yourself; do not relaunch the planner.
 - `lean` otherwise: write `plan.md` and the briefs yourself, short, from the overlay, and pick each lane's model.
 - Check free space on the worktree root's volume (`df -h <root>`). Under 20 GB, close stale waves first (§11) and tell the user what is left.
-- Show the user the wave table (`lane · role · model · why this model · goal · owns · depends on`, the reason in one line), the human-only steps as one numbered list of commands, and the tier-A questions in one `AskUserQuestion`. The user can veto a model here. Then launch.
+- Show the user the wave table (`lane · role · model · why this model · goal · owns · depends on`, the reason in one line), the human-only steps as one numbered list of commands, and the tier-A questions in one `AskUserQuestion`. The user can veto a model here. With a Linear overlay, as soon as the user approves the wave table, run `fleet linear wave <wave dir>`, even when the launch comes later. Then launch.
 
 ### Pipelines by kind of work
 
@@ -137,6 +137,7 @@ User feedback on delivered work is a bug. In `full` it goes to the owning lane o
 - At most 8 lanes live in `full` and 5 in `lean`. Lanes run at most 3 foreground children each.
 - `full` only: launch the standing `integrator` with the merge authority and the merge queue in `state.md`, and the `verifier` for preflight, before the first implementer.
 - Keep `state.md` current: lane → agent id → role → model → branch → PR → state, and one Worktrees row per lane worktree. `fleet checkpoint` after launch.
+- Linear overlay: the issues already exist from §2; each brief starts with its issue key and branch name, which the lane uses.
 
 ## 5 · Questions and decisions
 
@@ -151,7 +152,7 @@ A question is **tier A** when any trigger holds; otherwise it is **tier B**:
 | Reopens a recorded decision | contradicts `decisions.md` |
 
 - **Tier B**: you decide, record it with `fleet decide`, tell the lane, and list it in the wave report as "decided, veto by reply". The veto stays open until the PR merges. Lanes keep building.
-- **Tier A**: batch into one `AskUserQuestion` per wave window, at most 4 questions. Each has one plain sentence of context, the consequence of each option and what is already built on the recommended one. Recommended option first. Use the user's own framing as an option when they gave one.
+- **Tier A**: batch into one `AskUserQuestion` per wave window, at most 4 questions. With a Linear overlay, also record each one with `fleet linear ask <wave dir> --decision "<title>"`, and each human-only step with `--human`, so it stays in the user's "Needs me" view until answered. Each has one plain sentence of context, the consequence of each option and what is already built on the recommended one. Recommended option first. Use the user's own framing as an option when they gave one.
 - Before asking, settle what you can: from the docs, invariants and `decisions.md`; then by resuming the lane with more context; then by re-briefing it (at most 3 times); then by delivering the part that does not depend on the answer. A decision you settle that touches a PADR, schema or contract goes through the repo reviewer first.
 - An unanswered tier-A item is parked, never decided by you; the rest of the wave continues.
 - Record every decision with `fleet decide`, including the class, the recommended option and the chosen one. When the user takes the recommendation on at least 80% of a class over a wave, that class becomes tier B from the next wave; say so in the wave report.
@@ -193,7 +194,7 @@ A question is **tier A** when any trigger holds; otherwise it is **tier B**:
 - `full`: the `integrator` owns the queue and merges continuously in dependency order within the wave's authority. It never waits for your questions. After each merge train, the `verifier` runs the wave's acceptance on main. Red goes back to the owning lane.
 - `lean`: each implementer merges its own PR at green CI when you give it the go, in dependency order. After the last merge, spawn one `code-reviewer` with `Depth: static` on `git diff <wave base>..origin/main`; its fix findings go to one follow-up implementer.
 - A merged lane's worktree is removed at once by whoever merged it: the implementer in `lean`, the integrator in `full`.
-- After the wave: tracker reconciled (one project update when the overlay has `## Linear`, else `tracker-writer`), `fleet use` for merged numbers, then close the wave (§11).
+- After the wave: tracker reconciled (with a Linear overlay, `fleet linear update <wave dir> --health … -m "…"`; else `tracker-writer`), `fleet use` for merged numbers, then close the wave (§11).
 
 ## 10 · Report to the user
 
@@ -208,7 +209,8 @@ A wave is `open` while lanes run, `paused` when work stops with handoffs to resu
 
 1. For each Worktrees row: when its branch is merged or its lane dropped, no process uses it (`lsof -d cwd`) and `git -C <path> status --porcelain` is empty, run `git -C <repo> worktree remove <path>` and mark it `removed`. A dirty one stays, marked `kept: <reason>`, and goes into the wave report.
 2. Delete tool caches under `scratch/` (`plugin-cache`, `spm`, `.spm-local`, `dl`, `.terraform`, `node_modules`, `.venv`). Keep reports, evidence and handoffs.
-3. Set `Status: closed <date>`, `fleet checkpoint`, `fleet release` the wave's areas.
+3. With a Linear overlay, `fleet linear close <wave dir>`: exit 4 lists lane issues still open; settle each (merged, dropped, or carried to the next wave) first.
+4. Set `Status: closed <date>`, `fleet checkpoint`, `fleet release` the wave's areas.
 
 `paused` keeps the worktrees, which successors resume from their handoffs. A paused wave untouched for 2 days gets closed at the next load (§0).
 
@@ -219,7 +221,7 @@ A wave is `open` while lanes run, `paused` when work stops with handoffs to resu
 
 ## Linear
 
-When the overlay has a `## Linear` section with `Tracker: linear`, follow `references/linear.md`: the project goes in `plan.md`, one issue per lane is applied with `fleet linear apply` at launch, each brief carries its issue key and branch, and the wave ends with one project update. `orchestrate linear setup <repo|program>` and `orchestrate linear backfill <program…>` run the procedures of the same name in that file.
+When the overlay has a `## Linear` section with `Tracker: linear`, follow `references/linear.md`: the project goes in `plan.md` (`Linear: <project ref>`), `fleet linear wave` once the user approves the wave table (§2), `fleet linear ask` for questions and human steps (§5), `fleet linear update` at wave end (§9), `fleet linear close` before closing (§11). A new client team follows the Workspace standard checklist there. `orchestrate linear setup <repo|program>` and `orchestrate linear backfill <program…>` run the procedures of the same name in that file.
 
 ## Topology
 
