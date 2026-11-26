@@ -57,7 +57,7 @@ Example prompts:
 
 | Phase | What happens | Gate |
 |---|---|---|
-| 1 Strategy | Reads existing material, asks at most 8 questions, writes `brief.md`: onliness statement, attributes with limits, sacred facts (real place, material, name, heritage) | User confirms the brief |
+| 1 Strategy | Reads existing material, asks at most 8 questions, writes `brief.md`: onliness statement, attributes with limits, sacred facts (real place, material, name, heritage), each tied to its photo path. A 3-pole mood check runs before the brief is committed | User confirms the brief |
 | 2 Audit | 8-12 competitors and 3-5 adjacent brands, captured for real, classified into dominant / residual / emergent codes; Keep / Break / Borrow | — |
 | 3 Bridge | Attribute → decision map; 3-5 candidate ownable assets, each with a swap test | — |
 | 4 Territories | Three concept-led directions, each with a hero application at real size; one recommended | User picks; recorded in `decisions.md` |
@@ -73,22 +73,22 @@ Run any of these on its own. All scripts live in `skills/brand-identity/scripts/
 
 | I want to... | Script | Needs |
 |---|---|---|
-| Compare candidate fonts side by side | `node type-specimen.mjs <out-dir> --text "<brand name>" --fonts "A,B" [--files a.ttf] [--sizes 16,24,48,96,160] [--png]` | Node; Chrome or ImageMagick for `--png` |
-| Build a heavier or lighter weight from two masters | `python3 font-weight.py instance <regular> <heavy> --t <0..1> --out <file> [--family "<Name>"]` | Python 3, `fonttools` |
-| Check a built font against its parent glyph by glyph | `python3 font-weight.py coverage <new> <parent> <out-dir> [--png]` | Python 3, `fonttools` |
+| Compare candidate fonts side by side | `node type-specimen.mjs <out-dir> --text "<brand name>" --fonts "A,B" [--files a.ttf] [--sizes 16,24,48,96,160] [--png]` | Node; Chrome for `--png` |
+| Build a heavier or lighter weight from two masters | `python3 font-weight.py instance <regular> [<heavy>] [--t <0..1>] [--axis wght=650] --out <file> [--family "<Name>"]` (two masters, or one variable font) | Python 3, `pip install fonttools` |
+| Check a built font against its parent glyph by glyph | `python3 font-weight.py coverage <new> <parent> <out-dir> [--png]` | Python 3, `fonttools`; Chrome for `--png` |
 | Build a colour scale, or check a pair | `node palette.mjs scale <hue> <chroma>` and `palette.mjs check <fg> <bg> [--no-fail]` | Node |
 | Check how a colour sits against framework defaults | `node palette.mjs info <#hex>` | Node |
 | Proof the logo at 128/64/32/16 px | `logo-sheet.sh <out.png> <svg>...` | ImageMagick 7 |
-| Balance a lockup (gap, ratio, alignment, icon gap) | `node lockup-balance.mjs <lockup.json> <out-dir> --lever gap\|ratio\|align\|icon-gap [--values a,b,c] [--png]` | Node; Chrome or ImageMagick for `--png` |
-| Render flat mockups from the real tokens | `node mockups.mjs <brand.json> <out-dir> [--only ids] [--png]` | Node; Chrome for `--png` |
-| Generate a photoreal mood scene | `scene.sh <out.png> "<scene>" [--photo p.jpg]... [--look "<text>"] [--ratio 3:2] [ref.png ...]` | Codex CLI logged in to ChatGPT |
-| Put the real flat artwork on a generated product | `composite.sh <scene.png> <artwork.png> <out.png> --quad x1,y1,...,x4,y4 [--cylinder <strength>]` | ImageMagick 7 |
-| Export the asset kit (logo forms by ink, favicons, maskable, social) | `node kit-export.mjs <kit.json> <out-dir>` | Node; Chrome or ImageMagick for PNG |
+| Balance a lockup (gap, ratio, alignment, icon gap) | `node lockup-balance.mjs <lockup.json> <out-dir> --lever gap\|ratio\|align\|icon-gap\|mark-size [--values a,b,c] [--png]` | Node; Chrome for `--png` |
+| Render flat mockups from the real tokens | `node mockups.mjs <brand.json> <out-dir> [--only ids] [--png] [--list]` | Node; Chrome for `--png` |
+| Generate a photoreal mood scene | `scene.sh <out.png> "<scene>" [--photo p.jpg]... [--look "<text>" \| --look-file f] [--ratio 3:2] [ref.png ...]` | Codex CLI logged in to ChatGPT, else it prints the prompt to paste into ChatGPT |
+| Put the real flat artwork on a generated product | `composite.sh <scene.png> <artwork.png> <out.png> --quad x1,y1,x2,y2,x3,y3,x4,y4 [--cylinder 0..0.95] [--feather px] [--light 0..1]` (corners TL,TR,BR,BL) | ImageMagick 7 |
+| Export the asset kit (logo forms by ink, favicons, maskable, social) | `node kit-export.mjs <kit.json> <out-dir>` (format in `assets/kit.example.json`) | Node; Chrome, else ImageMagick for PNG |
 | Build the design tokens | `node tokens-build.mjs <brand.json> <out-dir> [--no-fail]` | Node |
 
-`tokens-build.mjs` writes DTCG `brand.tokens.json` and `tokens.css`, and exits 1 when a text role pair is below 4.5:1. `brand.json` has `logo.stacked` and `logo.wordmark`; narrow mockups use the stacked lockup. The format is in `assets/brand.example.json`.
+`tokens-build.mjs` writes DTCG `brand.tokens.json` and `tokens.css`, and exits 1 when a text role pair is below 4.5:1. `brand.json` takes `logo.lockup`, `mark` and optional `stacked` and `wordmark`; narrow mockups use the stacked lockup. The format is in `assets/brand.example.json`.
 
-Each script checks its dependencies first. If one is missing it exits 2 with one line saying what to install, or the manual fallback. Rendering tries headless Chrome, then ImageMagick 7, and otherwise writes the HTML or SVG and tells you to open it and take a screenshot. `scene.sh` uses your ChatGPT quota, so the skill asks before running it.
+Each script checks its dependencies first. If one is missing it exits 2 with one line saying what to install, or the manual fallback. `kit-export.mjs` rasterizes with Chrome, else ImageMagick (`RASTERIZER=magick` or `none` forces the fallback). Every other `--png` needs Chrome; without it the script writes HTML or SVG and tells you to open it and take a screenshot. `scene.sh` uses your ChatGPT quota, so the skill asks before running it.
 
 ## Vertical playbook
 
@@ -98,9 +98,9 @@ Each script checks its dependencies first. If one is missing it exits 2 with one
 
 - Node 18+ for every `.mjs` script.
 - Python 3 and `pip install fonttools` for `font-weight.py`.
-- ImageMagick 7 (`magick`) for `logo-sheet.sh`, `composite.sh` and as the PNG fallback.
-- Chrome or Chromium for PNG output (set `CHROME` if it is not in a standard path).
-- Optional: [Codex CLI](https://github.com/openai/codex) logged in with a ChatGPT account for `scene.sh`.
+- ImageMagick 7 (`magick`) for `logo-sheet.sh`, `composite.sh` and as the PNG fallback of `kit-export.mjs` only.
+- Chrome or Chromium for `--png` in `type-specimen`, `lockup-balance`, `mockups` and `font-weight coverage`, and for `kit-export` PNGs (set `CHROME` if it is not in a standard path).
+- Optional: [Codex CLI](https://github.com/openai/codex) logged in with a ChatGPT account for `scene.sh`; without it the script prints the prompt to paste into ChatGPT.
 
 ## Use it from the Claude app and Cowork
 
@@ -118,10 +118,10 @@ What degrades:
 
 | Missing | Effect |
 |---|---|
-| Chrome | PNG output falls back to ImageMagick, or to HTML and SVG you open and screenshot yourself |
-| ImageMagick 7 | No logo proof sheet or compositing; same fallback to Chrome or manual screenshots |
-| fontTools | No weight building or glyph board; compare the candidate fonts with `type-specimen.mjs` only |
-| Codex | No photoreal scenes; flat mockups still work |
+| Chrome | `--png` of `type-specimen`, `lockup-balance`, `mockups` and `font-weight coverage` is skipped: you get HTML or SVG to open and screenshot. `kit-export` falls back to ImageMagick |
+| ImageMagick 7 | No logo proof sheet or compositing; `kit-export` still renders with Chrome |
+| fontTools | `pip install fonttools`. Without it, no weight building or glyph board; compare the candidate fonts with `type-specimen.mjs` only |
+| Codex CLI | `scene.sh` prints the prompt instead of generating; paste it into ChatGPT with the photos. Flat mockups still work |
 | Node | Nothing runs; the method in `SKILL.md` still guides the work, with palette and contrast checked by hand |
 
 Cowork's code environment is isolated and its runtimes are not confirmed here, which is why the smoke test comes first.
