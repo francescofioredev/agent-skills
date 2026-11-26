@@ -86,7 +86,7 @@ brand/
 
 - **Boards** are rendered HTML pages. In Cowork or claude.ai, show each as an artifact or page in the app. In Claude Code, open it in the browser or publish it as a page. Save every source in `brand/boards/`.
 - **Git:** if the folder is a git repo, commit at each accepted decision with an imperative subject ("Pick the serif shortlist"), and push the branch.
-- **Linear:** if the work has a Linear issue (given by the user or named in `brand/README.md`), comment on it at each gate and at the end with what changed and the board links, and keep its status current. If the Linear tools are not connected, say so once and carry on.
+- **Linear:** if the work has a Linear issue (given by the user or named in `brand/README.md`), set it to In Progress when work starts. Post no progress comments: the steps live in `decisions.md` and git. When the work is delivered, post one comment with the outcome, the files and the board links, and set the issue to Done. If the Linear tools are not connected, say so once and carry on.
 
 ## Rules that apply throughout
 
@@ -131,4 +131,4 @@ End with a short summary for the user:
 - the files produced;
 - the human next steps.
 
-Then update the Linear issue (if there is one) and commit (if `brand/` is a git repo). Publish the guidelines as a page the client can open (an artifact or a site route) when the user wants to share them.
+Then post the closing comment on the Linear issue and set it to Done (if there is one), and commit (if `brand/` is a git repo). Publish the guidelines as a page the client can open (an artifact or a site route) when the user wants to share them.
