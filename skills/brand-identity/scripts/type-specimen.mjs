@@ -160,9 +160,9 @@ function board(o, cands) {
     const f = `'${c.id}', monospace`;
     const hint = [c.source, c.kind, c.rfn.length ? `Reserved Font Name: ${c.rfn.join(', ')}` : ''].filter(Boolean).join(' · ');
     const ladder = t => `<div class="band ${t}" style="height:${bandH}px">${o.sizes.map(s =>
-      `<div class="row" style="height:${rowH(s)}px"><i style="bottom:${Math.round(s * 0.35)}px">${s}</i><span style="font:${s}px/${rowH(s)}px ${f}">${esc(o.text)}</span></div>`).join('')}</div>`;
+      `<div class="row" style="height:${rowH(s)}px"><i style="bottom:${Math.round(s * 0.35)}px">${s}</i><span class="fit" style="font:${s}px/${rowH(s)}px ${f}">${esc(o.text)}</span></div>`).join('')}</div>`;
     const lines = t => `<div class="col ${t}">${[CAPS, LOWER, FIGURES].map(l =>
-      `<div class="line" style="font:${LINE}px/${LINE_H}px ${f}">${esc(l)}</div>`).join('')}<p style="font:${paraSize}px/${paraLH}px ${f};height:${PARA_LINES * paraLH}px">${esc(PARAGRAPH)}</p></div>`;
+      `<div class="line fit" style="font:${LINE}px/${LINE_H}px ${f}">${esc(l)}</div>`).join('')}<p style="font:${paraSize}px/${paraLH}px ${f};height:${PARA_LINES * paraLH}px">${esc(PARAGRAPH)}</p></div>`;
     return `<section style="height:${candH}px"><header><b>${esc(c.name)}</b><span>${esc(hint)}</span></header>${ladder('light')}${ladder('dark')}<div class="split" style="height:${textH}px">${lines('light')}${lines('dark')}</div></section>`;
   }).join(`<div style="height:${GAP}px"></div>`);
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Type specimen · ${esc(o.text)}</title><style>
@@ -172,11 +172,26 @@ body{width:${W}px;padding:${PAD}px;background:#fff;color:#1d1d1f;font-family:-ap
 .title{height:${TITLE}px}.title h1{font-size:28px;font-weight:600}.title p{margin-top:8px;font-size:14px;color:#6e6e73}
 section{overflow:hidden;border:1px solid #e5e5ea;border-radius:8px}
 header{height:${HEADER}px;display:flex;align-items:baseline;gap:16px;padding:20px 24px 0}header b{font-size:20px;font-weight:600}header span{font-size:13px;color:#6e6e73}
-.band{padding:${BAND_PAD}px 24px;overflow:hidden}.row{position:relative;padding-left:56px;margin-bottom:${ROW_GAP}px;white-space:nowrap;overflow:hidden;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 64px),transparent)}.row:last-child{margin-bottom:0}
+.band{padding:${BAND_PAD}px 24px;overflow:hidden}.row{position:relative;padding-left:56px;margin-bottom:${ROW_GAP}px;white-space:nowrap}.row:last-child{margin-bottom:0}.fit{display:block;white-space:nowrap;overflow:hidden}
 .row i{position:absolute;left:0;font:normal 11px/1 -apple-system,Helvetica,Arial,sans-serif;opacity:.5}
 .light{background:#f6f4ef;color:#161616}.dark{background:#161616;color:#f3f1eb}
 .split{display:flex}.col{flex:1;padding:${BAND_PAD}px 24px;overflow:hidden}.line{white-space:nowrap;overflow:hidden}.col p{margin-top:16px;overflow:hidden}
-</style></head><body><div class="title"><h1>Type specimen · ${esc(o.text)}</h1><p>${cands.length} candidates · sizes ${o.sizes.join(', ')} px · light and dark · a glyph a font lacks shows in monospace</p></div>${sections}</body></html>`;
+</style></head><body><div class="title"><h1>Type specimen · ${esc(o.text)}</h1><p>${cands.length} candidates · sizes ${o.sizes.join(', ')} px · light and dark · a glyph a font lacks shows in monospace · a line too wide is shrunk to fit and labelled with its real size</p></div>${sections}
+<script>document.fonts.ready.then(() => {
+  for (const e of document.querySelectorAll('.fit')) {
+    const asked = parseFloat(e.style.fontSize);
+    let size = asked;
+    for (let i = 0; i < 4 && e.scrollWidth > e.clientWidth; i++) {
+      size = Math.floor(size * e.clientWidth / e.scrollWidth * 10) / 10;
+      e.style.fontSize = size + 'px';
+    }
+    const label = e.parentElement.querySelector('i');
+    if (label && size < asked) {
+      label.textContent = Math.round(size) + ' (' + asked + ')';
+      label.style.bottom = Math.round(0.7 * asked - 0.35 * size) + 'px';
+    }
+  }
+});</script></body></html>`;
   return { html, height };
 }
 
