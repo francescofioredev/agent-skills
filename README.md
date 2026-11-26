@@ -15,13 +15,24 @@ npx skills add francescofioredev/agent-skills --skill brand-identity -g
 npx skills add francescofioredev/agent-skills --list
 ```
 
+### Install as a plugin
+
+For Claude desktop and Cowork (no Claude Code needed), brand-identity is also a plugin, `brand-studio`:
+
+```
+/plugin marketplace add francescofioredev/agent-skills
+/plugin install brand-studio@francesco-skills
+```
+
+In the app, add the marketplace from the Plugins menu; steps and the upload fallback (`scripts/build-plugin.sh`) are in [docs/brand-identity.md](docs/brand-identity.md#use-it-from-the-claude-app-and-cowork).
+
 Without `-g` the skill goes into the current project. Remove one with `npx skills remove <name>`, and update with `npx skills update`.
 
 ## Skills
 
 | Skill | What it does | Needs |
 |---|---|---|
-| [brand-identity](docs/brand-identity.md) | Builds a brand identity the way a studio does: light strategy, competitor audit, three territories, then logo, OKLCH palette, type, spacing, tokens and guidelines. Checks contrast and small-size legibility with scripts, renders 20 flat mockups by business vertical, and can ask ChatGPT for photoreal mood scenes. | Node 18+, ImageMagick 7, Chrome; Codex CLI for scenes (optional) |
+| [brand-identity](docs/brand-identity.md) | Builds a brand identity the way a studio does, or runs one task alone: type specimens and weight building, OKLCH palette and contrast, logo balance, flat and photoreal mockups, asset kit, DTCG tokens. Light strategy, competitor audit and three territories come first in a full run. | Node 18+; Python 3 + `fonttools` for type building; ImageMagick 7; Chrome; Codex CLI for scenes (optional) |
 | [md-to-dashboard](docs/md-to-dashboard.md) | Turns a Markdown or Excel file into a section of a static dark-theme dashboard: KPI strip, Chart.js charts, sources, Cmd+K search. No build step. | Python 3 (+ `openpyxl` for .xlsx) |
 | [mcp-app-kickstart](docs/mcp-app-kickstart.md) | Takes a rough idea for an MCP App to a running project: at most 3 questions, scaffold with `create-mcp-use-app`, a PRD with three additive build steps, widget design direction. | Node, npm; companion skills `mcp-apps-builder` and `ui-ux-pro-max` |
 | [disk-cleanup](docs/disk-cleanup.md) | Weekly disk check for a developer Mac: caches, closed Claude Code scratchpads, growth since last week. Proposes, then deletes only what you pick. Has an unattended mode for scheduled runs. | macOS, bash |
@@ -58,7 +69,7 @@ skills/<name>/assets/       templates and examples used in the output
 docs/<name>.md              human documentation: what, when, how, requirements
 ```
 
-`scripts/validate.sh` checks every skill's frontmatter and runs in CI.
+`.claude-plugin/marketplace.json` exposes the plugin. `scripts/validate.sh` checks every skill's frontmatter and runs in CI.
 
 ## License
 
