@@ -36,7 +36,7 @@ brand/
 
 **Build it, don't hand-write it.** Phase 7 runs two scripts from the brand file, so every value in the kit traces back to one source:
 - `node scripts/tokens-build.mjs brand/brand.json brand/tokens` writes `brand.tokens.json` (DTCG) and `tokens.css`. It exits 1 when a text role pair is under 4.5:1 (`--no-fail` reports only); fix the colour in the brand file and rerun, never patch the output.
-- `node scripts/kit-export.mjs brand/kit.json brand` writes every logo form × ink as SVG and PNG, the favicons (16-512, apple-touch, maskable with the mark inside a 25/32 circle) and the social images.
+- `node scripts/kit-export.mjs brand/kit.json brand` writes every logo form × ink as SVG and PNG, the favicons (16-512, apple-touch, maskable with the mark inside a 25/32 circle) and the social images. Start `kit.json` from `assets/kit.example.json`; paths in it are relative to the file. Each ink is a hex (every fill and stroke repainted), a recolour map `{"#old": "#new"}` for multi-colour logos, or `"original"`. `favicon` and `social` name a form and an ink and need an explicit `background` hex; the script does not guess one. It rasterizes with Chrome, else ImageMagick; `RASTERIZER=magick` skips Chrome and `RASTERIZER=none` writes the SVGs and `kit-preview.html` only.
 
 Open the favicons, the maskable icon and the social images before handing over. Hand-edit an exported file only for a one-off the scripts cannot make, and log it in `decisions.md`.
 

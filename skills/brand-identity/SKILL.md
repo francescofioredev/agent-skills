@@ -26,9 +26,9 @@ bash -c 'for t in node python3 magick; do command -v $t >/dev/null && echo "ok $
 
 What each gap degrades:
 - **No node:** no script runs. Write boards and tokens by hand as HTML and JSON, and check contrast with the formulas in color.md.
-- **No python3 or fontTools:** no `font-weight.py`. Pick existing weights only; `pip install fonttools` fixes it.
+- **No python3 or fontTools:** no `font-weight.py`. Pick existing weights only; `pip install fonttools brotli` fixes it (add `ufo2ft ufoLib2` for UFO masters).
 - **No magick:** no `logo-sheet.sh` and no `composite.sh`. Chrome still renders the PNGs.
-- **No chrome:** `--png` falls back to `magick`. Without both, the scripts write HTML/SVG and say "open it and screenshot".
+- **No chrome:** `kit-export.mjs` falls back to `magick`; `mockups.mjs --png` and `lockup-balance.mjs --png` need Chrome and otherwise leave HTML. Without a rasterizer the scripts write HTML/SVG and say "open it and screenshot".
 - **No shell at all** (chat-only app): show every board as an artifact or page in the app, and say once which checks could not be computed.
 
 ## Task index
@@ -111,16 +111,16 @@ All scripts sit in `scripts/` next to this file; build the full path from the sk
 - `node scripts/palette.mjs scale <hue> <chroma> [--name brand] [--format table|css|json]`: 12-step light and dark OKLCH scales, clamped to sRGB, with a role per step and quick contrast checks. `--anchor <#hex>` pins an existing colour at step 9; `--neutral` builds the tinted neutral, whose light steps keep their tint.
 - `node scripts/palette.mjs check <fg> <bg> [...] [--no-fail]`: WCAG 2 ratio with AA/AAA, plus APCA Lc as information. Exits 1 below 4.5:1 unless `--no-fail`.
 - `node scripts/palette.mjs info <#hex> [...]`: OKLCH values, a warning near framework defaults, and the hue to compare when two chromatic colours share a view.
-- `node scripts/type-specimen.mjs <out-dir> --text "<brand name>" --fonts "<A>,<B>,..." [--files a.ttf,b.otf] [--sizes 16,24,48,96,160] [--png]`: one board per candidate set, side by side at each size, on light and dark.
-- `python3 scripts/font-weight.py instance <regular> <heavy> --t <0..1> --out <file> [--family "<Name>"]`: a new weight between two compatible masters; refuses incompatible ones.
-- `python3 scripts/font-weight.py coverage <new-font> <parent-font> <out-dir> [--png]`: a glyph-by-glyph board at 24 and 128 px that flags missing or changed glyphs.
-- `node scripts/lockup-balance.mjs <lockup.json> <out-dir> --lever gap|ratio|align|icon-gap [--values a,b,c] [--png]`: one board that varies a single lever of the lockup.
+- `node scripts/type-specimen.mjs <out-dir> --text "<brand name>" --fonts "<A>,<B>,..." [--files a.ttf,b.otf] [--sizes 16,24,48,96,160] [--png]`: one board per candidate set, side by side at each size, on light and dark, with caps, figures and a source · licence · RFN line. A line too wide is shrunk and labelled real (asked), e.g. 149 (160).
+- `python3 scripts/font-weight.py instance <regular> [<heavy>] [--t <0..1>] [--axis tag=value ...] --out <file> [--family "<Name>"] [--keep-incompatible]`: a new weight between two compatible masters (`--t`), or a static instance of a variable font (`--axis wght=650`, repeatable). Refuses incompatible masters. When the parent's licence has a Reserved Font Name, `--family` is required (exit 2 without it) and must not contain that name.
+- `python3 scripts/font-weight.py coverage <new-font> <parent-font> <out-dir> [--png] [--advance-threshold 0.08]`: a glyph-by-glyph board at 24 and 128 px (`coverage.svg`, `coverage.json`) that flags missing glyphs and advance changes above the threshold.
+- `node scripts/lockup-balance.mjs <lockup.json> <out-dir> --lever gap|ratio|align|icon-gap|mark-size [--values a,b,c] [--png] [--h 40] [--small 8]`: one board that varies a single lever of the lockup (schema in logo.md §4). `--png` needs Chrome.
 - `scripts/logo-sheet.sh <out.png> <a.svg> [...]`: ImageMagick 7. Every SVG at 128/64/32/16 px, 16 px enlarged, on dark, in one colour and blurred.
-- `node scripts/mockups.mjs <brand.json> <out-dir> [--only ids] [--png] [--list]`: 20 flat mockups from a brand file (format in `assets/brand.example.json`); narrow formats use `logo.stacked`. Web, phone, WhatsApp, social, app icon, favicon, business card, letterhead, sign, door plate, wine bottle, jar, wrapping paper, price tag, apron, tote, menu, key card, email signature, slide.
+- `node scripts/mockups.mjs <brand.json> <out-dir> [--only ids] [--png] [--list]`: 20 flat mockups from a brand file (format in `assets/brand.example.json`). `logo` takes `lockup`, `mark` and optional `stacked` and `wordmark`; narrow slots (bottle, jar, price tag, key card, 180 px favicon) fit `stacked` to a box when it exists, and the 16/32 px favicons stay the mark. `--png` needs Chrome (exit 2 without). Web, phone, WhatsApp, social, app icon, favicon, business card, letterhead, sign, door plate, wine bottle, jar, wrapping paper, price tag, apron, tote, menu, key card, email signature, slide.
 - `scripts/scene.sh <out.png> "<scene>" [--photo p.jpg]... [--look "<text>" | --look-file f] [--ratio 3:2] [reference.png ...]`: one photoreal scene through the Codex CLI, built on real property photos and a shared LOOK. It uses the user's quota: ask first.
-- `scripts/composite.sh <scene.png> <artwork.png> <out.png> --quad x1,y1,x2,y2,x3,y3,x4,y4 [--cylinder <strength>]`: places the real flat artwork on a surface in the scene, so labels stay sharp.
+- `scripts/composite.sh <scene.png> <artwork.png> <out.png> --quad x1,y1,x2,y2,x3,y3,x4,y4 [--cylinder 0..0.95] [--feather 1.2] [--light 0.8]`: places the real flat artwork on a surface in the scene, so labels stay sharp. The quad is the surface's corners in scene pixels in the order top-left, top-right, bottom-right, bottom-left; `--cylinder` 0.5-0.7 wraps a bottle label; `--light` is how much of the scene's shading is multiplied into the art. ImageMagick 7.
 - `node scripts/tokens-build.mjs <brand.json> <out-dir> [--no-fail]`: DTCG `brand.tokens.json` and `tokens.css`; exits 1 when a text role pair is below 4.5:1.
-- `node scripts/kit-export.mjs <kit.json> <out-dir>`: every logo form in every ink as SVG and PNG, favicons 16-512, apple-touch, maskable (safe zone 25/32 by default) and a 1200×630 social card.
+- `node scripts/kit-export.mjs <kit.json> <out-dir>`: every logo form in every ink as SVG and PNG, favicons 16-512, apple-touch, maskable (safe zone 25/32 by default) and a 1200×630 social card (format in `assets/kit.example.json`, paths relative to it). An ink is a hex, a recolour map `{"#old": "#new"}` or `"original"`; favicon and social need an explicit `background` hex. Rasterizes with Chrome, else `magick`; `RASTERIZER=magick` or `none` forces the fallback.
 
 ## Handing over
 

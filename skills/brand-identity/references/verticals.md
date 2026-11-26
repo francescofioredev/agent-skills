@@ -105,7 +105,7 @@ Each sheet gives the touchpoints that matter, the hardest tests, the category co
 
 1. Write a brand file following `assets/brand.example.json`:
    - name;
-   - logo SVG paths (`lockup`, `mark`, `stacked`, `wordmark`); narrow formats such as labels, tags and bottle necks use `stacked`;
+   - logo SVG paths (`lockup`, `mark`, `stacked`, `wordmark`); narrow slots (wine bottle, jar, price tag, key card, the 180 px favicon tile) fit `stacked` to a box when it is given, and the 16/32 px favicons stay the mark;
    - colours (`paper`, `surface`, `ink`, `muted`, `brand`, `onBrand`, `dark`, `onDark`);
    - fonts (`display`, `text`, an optional Google Fonts URL);
    - radius;
@@ -121,7 +121,7 @@ Flat mockups are the **verification** layer. They use the real tokens, fonts and
 When a client says "mockup" they usually mean a photo: the bottle on their table, the sign on their facade. Flat SVG mockups did not satisfy that request. Realistic mockups are built in two steps so the artwork stays exact.
 
 1. **Scene from real photos.** Generate the scene with the client's real property photos as references, never an invented place: `scripts/scene.sh <out.png> "<scene>" --photo photos/facade.jpg --look-file brand/look.txt --ratio 3:2`. Ask for the surface blank (a plain label, an empty sign board) so the model has nothing to invent.
-2. **Composite the real artwork.** Image models blur and misspell labels, so never let them draw the logo or text. Export the flat artwork as PNG and place it on the blank surface: `scripts/composite.sh scene.png label.png out.png --quad x1,y1,x2,y2,x3,y3,x4,y4` (the four corners of the blank surface in scene pixels; add `--cylinder <strength>` for bottles and jars).
+2. **Composite the real artwork.** Image models blur and misspell labels, so never let them draw the logo or text. Export the flat artwork as PNG and place it on the blank surface: `scripts/composite.sh scene.png label.png out.png --quad x1,y1,x2,y2,x3,y3,x4,y4` (the four corners of the blank surface in scene pixels, in the order top-left, top-right, bottom-right, bottom-left; add `--cylinder 0.5`-`0.7` for bottle and jar labels, and lower `--light` from its 0.8 default if the scene's shading muddies the art).
 
 Rules:
 - **One shared LOOK.** Write the light, lens, colour grade, film feel and time of day once in `brand/look.txt` and pass it to every scene with `--look-file`. Scenes made with different looks read as different brands.

@@ -42,7 +42,7 @@ Rule: a new business with an unfamiliar name needs a combination mark or a stron
 
 Ship all of these:
 - the primary lockup (usually horizontal);
-- a stacked lockup for square and narrow formats (labels, bottle necks, tags, vertical banners, avatars with the name); `mockups.mjs` uses `logo.stacked` for those;
+- a stacked lockup for square and narrow formats (labels, bottle necks, tags, vertical banners, avatars with the name); `mockups.mjs` fits `logo.stacked` into those slots when it exists;
 - a compact version (symbol only or wordmark only);
 - a favicon or avatar mark;
 - a one-colour dark version;
@@ -51,7 +51,17 @@ Ship all of these:
 
 The favicon and avatar mark is drawn separately: a simplified mark that shares the logo's DNA, not the logo shrunk. Give it generous gaps and no fine detail. Clear space can differ per variant; symbol-only marks often need more room.
 
-**Lockup balance, one lever at a time.** The relation between mark and wordmark has four levers: the gap between them, their size ratio, their alignment (centre, baseline, cap height, optical) and, in a stacked lockup, the gap between icon and name. Change one lever per board with `lockup-balance.mjs <lockup.json> <out-dir> --lever gap --values 0.5,0.75,1`, show the board at real size, let the client pick, log the value, then move to the next lever. Changing two at once makes the pick impossible to read.
+**Lockup balance, one lever at a time.** A lockup has five levers. Between the mark and the name: `icon-gap` and `mark-size`. Between the name and a secondary line (tagline, place, year): `gap`, `ratio` and `align` (left, center, right, or span to the name's width). Change one lever per board with `lockup-balance.mjs <lockup.json> <out-dir> --lever icon-gap --values 0.3,0.45,0.6`, show the board at real size, let the client pick, log the value, then move to the next lever. Changing two at once makes the pick impossible to read.
+
+`lockup.json`, with paths relative to it and every number in H:
+- `mark`: the symbol SVG.
+- `wordmark`: an SVG path, `{"svg": "...", "capHeight": 120}`, or live text `{"text", "font", "weight", "style", "tracking"}`, where `font` is a font file or an installed family.
+- `secondary`: optional, same shapes as `wordmark`. `gap`, `ratio` and `align` need it.
+- `position` (`below` or `above`, for the secondary line) and `layout` (`horizontal` or `stacked`).
+- `base`: the fixed values, `{"gap": 0.2, "ratio": 0.6, "align": "left", "iconGap": 0.45, "markSize": null}`; `null` sizes the mark to the name block (2 H in a stacked layout).
+- `colors`: `{"light": {"bg", "ink"}, "dark": {"bg", "ink"}}`, and `recolorDark` (default true) to repaint the SVGs in the dark ink.
+
+H is the wordmark's cap height. For an SVG wordmark it is the whole SVG height unless `capHeight` gives the cap height in SVG units, so pass it when the drawing has ascenders, descenders or accents. `--h` sets H in pixels for the real-size row (default 40) and `--small` the small row (default 8).
 
 ## 5. Clear space, sizes, placement, misuse
 
