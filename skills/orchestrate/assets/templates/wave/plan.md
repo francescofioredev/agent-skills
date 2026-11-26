@@ -1,5 +1,7 @@
 # {{program}} wave {{wave}}: plan
 
+Linear: <project ref, or none>
+
 ## Goal
 
 ## Lanes

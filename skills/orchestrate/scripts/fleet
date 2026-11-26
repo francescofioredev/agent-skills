@@ -1326,6 +1326,10 @@ def build_parser():
     sp = add("handoffs", cmd_handoffs, "list person-addressed handoffs")
     sp.add_argument("--to", metavar="P")
     sp.add_argument("--open", action="store_true")
+    # main() forwards `linear` before parsing; this entry only lists it in --help
+    sp = sub.add_parser("linear", add_help=False, help="Linear tracker: setup, plan, apply, status (bin/fleet-linear)")
+    sp.add_argument("rest", nargs=argparse.REMAINDER)
+    sp.set_defaults(fn=None)
     sp = sub.add_parser("hook", help="Claude Code hook entry point", description="reads hook JSON on stdin")
     sp.add_argument("event", choices=sorted(HOOKS))
     sp.set_defaults(fn=None)
@@ -1333,6 +1337,11 @@ def build_parser():
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    i = next((k for k, a in enumerate(argv) if a != "--json"), None)
+    if i is not None and argv[i] == "linear":
+        extra = ["--json"] if "--json" in argv[:i] else []
+        return subprocess.call([sys.executable, str(Path(__file__).resolve().parent / "fleet-linear")] + extra + argv[i + 1:])
     args = build_parser().parse_args(argv)
     if args.cmd == "hook":
         return hook_main(args.event)

@@ -54,6 +54,8 @@ Lane worktrees live under `<workspace>/.worktrees`, never inside a repo. Whoever
 | `scripts/fleet` | registry and wave CLI: area claims, numbered-resource reservations, wave dirs, decisions, checkpoints (Python 3, stdlib only) |
 | `scripts/sync-agents` | installs the roles as Claude Code agents |
 | `references/protocol.md` | the state repo's protocol: layout, session ids, registry format, commands |
+| `references/linear.md` | Linear tracking: object model, who writes what, the overlay `## Linear` section, the manifest, setup and backfill |
+| `scripts/fleet-linear` | `fleet linear setup, plan, apply, status`: applies a manifest to Linear idempotently (Python 3, stdlib only) |
 | `assets/templates/wave/` | files `fleet wave new` copies into a new wave |
 
 ## Setup
@@ -69,6 +71,7 @@ Lane worktrees live under `<workspace>/.worktrees`, never inside a repo. Whoever
 
    Add a remote to share state across machines and accounts; the push is the lock. Without one, writes stay local.
 3. Optional: a per-repo overlay at `<repo>/.claude/orchestrate.md` with that repo's merge mode, verify commands and hot files.
+4. Optional, for Linear: store a personal API key with `security add-generic-password -s fleet-linear -a <workspace> -w` (or set `LINEAR_API_KEY`), add a `## Linear` section to the overlay, then run `orchestrate linear setup`. `orchestrate linear backfill` turns past waves into closed issues, one per wave.
 
 ## Needs
 
