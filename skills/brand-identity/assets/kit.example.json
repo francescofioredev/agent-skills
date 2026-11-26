@@ -1,0 +1,28 @@
+{
+  "name": "Example Brand",
+  "forms": {
+    "lockup": "logo/lockup.svg",
+    "wordmark": "logo/wordmark.svg",
+    "mark": "logo/mark.svg"
+  },
+  "inks": {
+    "ink": "#1A1A1A",
+    "paper": "#F5F2EC",
+    "brand": "#2F5D50"
+  },
+  "widths": [256, 512, 1024],
+  "favicon": {
+    "form": "mark",
+    "ink": "brand",
+    "background": "#F5F2EC",
+    "fill": 0.84375,
+    "maskable": { "safe": 0.78125 }
+  },
+  "social": {
+    "form": "lockup",
+    "ink": "ink",
+    "background": "#F5F2EC",
+    "squareForm": "mark",
+    "fill": 0.55
+  }
+}
