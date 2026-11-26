@@ -4,7 +4,7 @@
 //   node palette.mjs scale <hue> <chroma> [--name brand] [--format table|css|json]
 //   node palette.mjs scale --anchor <#hex> [--name brand] [--format ...]
 //   add --neutral for a tinted neutral scale (near-constant chroma)
-//   node palette.mjs check <fg> <bg> [<fg> <bg> ...]
+//   node palette.mjs check <fg> <bg> [<fg> <bg> ...] [--no-fail]
 //   node palette.mjs info <#hex> [...]
 
 const L_LIGHT = [0.985, 0.967, 0.94, 0.912, 0.882, 0.846, 0.8, 0.74, 0.64, 0.6, 0.49, 0.28];
@@ -161,12 +161,16 @@ function okDistance(a, b) {
   return Math.hypot(p.L - q.L, pa - qa, pb - qb);
 }
 
+const BOOL_FLAGS = new Set(['neutral', 'no-fail']);
+
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
     if (argv[i].startsWith('--')) {
       const next = argv[i + 1];
-      opt[argv[i].slice(2)] = next === undefined || next.startsWith('--') ? true : argv[++i];
+      const key = argv[i].slice(2);
+      if (BOOL_FLAGS.has(key)) opt[key] = true;
+      else opt[key] = next === undefined || next.startsWith('--') ? true : argv[++i];
     }
     else pos.push(argv[i]);
   }
@@ -175,11 +179,12 @@ function parseArgs(argv) {
 
 function cmdScale(pos, opt) {
   const name = opt.name || 'brand';
-  const input = opt.anchor ? { anchor: opt.anchor } : { hue: +pos[0], chroma: +pos[1] };
+  const usage = 'scale needs <hue 0-360> <chroma 0-0.4> or --anchor <#hex>, e.g. scale 200 0.12 or scale --anchor #146173';
+  const num = (v) => (v === undefined || String(v).trim() === '' ? NaN : Number(v));
+  if (opt.anchor !== undefined && (opt.anchor === true || !String(opt.anchor).trim())) throw new Error(usage);
+  const input = opt.anchor ? { anchor: opt.anchor } : { hue: num(pos[0]), chroma: num(pos[1]) };
   input.neutral = Boolean(opt.neutral);
-  if (!opt.anchor && (Number.isNaN(input.hue) || Number.isNaN(input.chroma))) {
-    throw new Error('scale needs <hue> <chroma> or --anchor <#hex>');
-  }
+  if (!opt.anchor && (Number.isNaN(input.hue) || Number.isNaN(input.chroma))) throw new Error(usage);
   const light = scale({ ...input, mode: 'light' }), dark = scale({ ...input, mode: 'dark' });
   const format = opt.format || 'table';
   if (format === 'json') {
@@ -200,7 +205,7 @@ function cmdScale(pos, opt) {
   }
 }
 
-function cmdCheck(pos) {
+function cmdCheck(pos, opt = {}) {
   if (pos.length < 2 || pos.length % 2) throw new Error('check needs pairs: <fg> <bg> [<fg> <bg> ...]');
   console.log('fg       bg       WCAG    AA-text AA-large/UI AAA   APCA Lc');
   let failed = false;
@@ -211,7 +216,7 @@ function cmdCheck(pos) {
     if (r < 4.5) failed = true;
     console.log(`${fg.padEnd(8)} ${bg.padEnd(8)} ${r.toFixed(2).padStart(5)}:1 ${yn(r >= 4.5).padEnd(7)} ${yn(r >= 3).padEnd(11)} ${yn(r >= 7).padEnd(5)} ${lc.toFixed(1).padStart(6)}`);
   }
-  if (failed) process.exitCode = 1;
+  if (failed && !opt['no-fail']) process.exitCode = 1;
 }
 
 function cmdInfo(pos) {
@@ -234,7 +239,7 @@ if (process.argv[1] && process.argv[1].endsWith('palette.mjs')) {
   const { pos, opt } = parseArgs(rest);
   try {
     if (cmd === 'scale') cmdScale(pos, opt);
-    else if (cmd === 'check') cmdCheck(pos);
+    else if (cmd === 'check') cmdCheck(pos, opt);
     else if (cmd === 'info') cmdInfo(pos);
     else {
       console.log('Usage: palette.mjs scale <hue> <chroma> | scale --anchor <#hex> | check <fg> <bg>... | info <#hex>...');
