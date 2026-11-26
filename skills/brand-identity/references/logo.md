@@ -1,6 +1,6 @@
 # Logo system
 
-Contents: 1 Choosing the type of mark · 2 What makes it strong · 3 Drawing it as SVG · 4 The logo family · 5 Clear space, sizes, misuse · 6 Testing
+Contents: 1 Choosing the type of mark · 2 What makes it strong · 3 Drawing it as SVG · 4 The logo family and lockup balance · 5 Clear space, sizes, placement, misuse · 6 Testing
 
 ## 1. Choosing the type of mark
 
@@ -24,6 +24,10 @@ Rule: a new business with an unfamiliar name needs a combination mark or a stron
 
 ## 3. Drawing it as SVG
 
+**Supplied sketch → trace.** When the client gives a sketch, drawing, old sign or logo, trace it: place the image under the SVG at low opacity, follow its proportions, and clean only the line (even strokes, true curves, closed paths). Keep its quirks; they are why the client recognises it. Show the trace over the original before anything else. In practice clients reject marks invented from nothing and accept marks traced from their own drawing.
+
+**No hand-drawn figurative SVG.** Do not draw animals, objects, plants or people as paths from your own idea of them; they come out stiff and generic. A figurative mark is traced from a real drawing or photo, or it is commissioned from an illustrator (list it as a human next step). Geometric marks and letterforms set in a real font are fine.
+
 1. Start from the concept sentence and one sacred fact (place, material, gesture, letterform). Sketch at least 3 concepts as SVG and kill the generic ones in writing.
 2. Build on a grid with a few primitives: circles, rects and arcs, plus paths with few nodes. Keep angles at 45/30/60°, one stroke weight, a small set of radii, and coordinates rounded to integers or halves. Use a fixed viewBox (e.g. `0 0 64 64` for a symbol, `0 0 240 64` for a horizontal lockup).
 3. Correct by eye after the grid:
@@ -34,11 +38,11 @@ Rule: a new business with an unfamiliar name needs a combination mark or a stron
 5. Use flat fills, at most 2 colours, no gradients or shadows, no hairlines that vanish small. Use `fill="currentColor"` for the one-colour versions.
 6. Build hygiene: a `viewBox`, no embedded rasters, no clip-path hacks, no stray transforms on top of transforms when you can avoid them.
 
-## 4. The logo family
+## 4. The logo family and lockup balance
 
 Ship all of these:
 - the primary lockup (usually horizontal);
-- a stacked lockup for square contexts;
+- a stacked lockup for square and narrow formats (labels, bottle necks, tags, vertical banners, avatars with the name); `mockups.mjs` uses `logo.stacked` for those;
 - a compact version (symbol only or wordmark only);
 - a favicon or avatar mark;
 - a one-colour dark version;
@@ -47,7 +51,9 @@ Ship all of these:
 
 The favicon and avatar mark is drawn separately: a simplified mark that shares the logo's DNA, not the logo shrunk. Give it generous gaps and no fine detail. Clear space can differ per variant; symbol-only marks often need more room.
 
-## 5. Clear space, sizes, misuse
+**Lockup balance, one lever at a time.** The relation between mark and wordmark has four levers: the gap between them, their size ratio, their alignment (centre, baseline, cap height, optical) and, in a stacked lockup, the gap between icon and name. Change one lever per board with `lockup-balance.mjs <lockup.json> <out-dir> --lever gap --values 0.5,0.75,1`, show the board at real size, let the client pick, log the value, then move to the next lever. Changing two at once makes the pick impossible to read.
+
+## 5. Clear space, sizes, placement, misuse
 
 - Clear space: one consistent unit derived from the mark, such as the x-height of the wordmark or the height of the symbol's main element. Brands differ: eBay uses the x-height, Google the height of its "S", Foleon half the symbol height.
 - Minimum sizes also differ by brand (eBay 24px; Google 80-130px). A safe default for a new brand:
@@ -55,6 +61,10 @@ The favicon and avatar mark is drawn separately: a simplified mark that shares t
   - favicon-grade mark at 16px;
   - avatars at 32px or more.
   Set your own sizes after the test sheet shows where the mark breaks.
+- **Placing a mark in a container** (avatar circle, app tile, favicon):
+  - A mark cut from a circle (arcs, waves or a horizon trimmed by a circle) is placed on that circle, not centred on its bounding box. Make its hidden circle concentric with the container. It will sit low in the box, and that is correct: centring the bounding box makes it float.
+  - **Ring rule:** keep a clear ring between the mark and the container edge; the mark never touches it. Set the hidden circle to one fixed fraction of the container radius, log it, and use it everywhere.
+  - **Maskable icons** (Android, PWA) are full-bleed squares the platform crops. The W3C safe zone is a centred circle 80% of the icon wide; put the mark inside a circle of 25/32 (78%) of the width so no mask clips it. `kit-export.mjs` uses 25/32 by default.
 - Colour versions: each must reach at least 3:1 against its intended backgrounds (SC 1.4.11).
 - Misuse list, shown as images:
   - stretching or skewing;
@@ -75,7 +85,7 @@ The favicon and avatar mark is drawn separately: a simplified mark that shares t
 - in one colour, black and white;
 - blurred (squint test).
 
-Open the PNG with Read and judge it.
+Open the PNG and judge it: list what breaks, fix it, rerun, and only then show it.
 
 Pass criteria:
 - you can describe the mark in one sentence and could draw it from memory;

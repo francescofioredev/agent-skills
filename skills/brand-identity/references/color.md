@@ -17,16 +17,17 @@ Contents: 1 Choosing the brand hue · 2 Roles and proportions · 3 Building scal
 ## 2. Roles and proportions
 
 - A complete UI palette needs only:
-  - one brand hue;
+  - one chromatic accent (the brand hue), by default;
   - one tinted neutral (chroma 0.005-0.02, at the brand hue or its warm/cool counterpart);
   - four semantic hues: success ~150, warning ~80, danger ~25, info ~240.
-- Add a second brand hue only when it has a named job. If more than 2 chromatic brand colours are visible on one screen, the design reads as unsystematic.
+- **One chromatic accent by default.** Everything else is tinted neutral: paper, ink, surfaces, lines. Add a second chromatic colour only when it has a named job (a product line, a print-only spot) and the client asks for it. If more than 2 chromatic brand colours are visible on one screen, the design reads as unsystematic.
+- **Hue-distance check** before two chromatic colours share a view. Run `palette.mjs info <a> <b>` and compare their OKLCH h, L and C. Heuristic: at similar L and C, hues roughly 60-150° apart compete instead of supporting each other. Fix it by pushing one toward a neutral (C below ~0.04), by separating their lightness clearly, or by never placing them in the same view. Render the pair at real proportions and show it before committing; a clash that the numbers miss is still a clash.
 - Keep two palettes:
   - an **identity palette** of 3-6 named colours with print specs, for the logo, print and signage;
   - a **UI palette** of tonal scales derived from the identity palette.
   The brand swatch maps to scale step 9.
 - Proportions: 60-30-10 is a heuristic borrowed from interior design, not a standard. For web, a sensible split is about 85-90% neutrals and surfaces, 8-12% brand colour, and 3% or less accent. Expressive surfaces (hero, photography, illustration) can be bolder; functional UI (text, borders, states) stays restrained.
-- No `#000` or `#fff` tokens. Tinted near-black and near-white look designed; pure values look like defaults.
+- No pure `#000` or `#fff` tokens, including `paper`, `onBrand` and `white` roles. Tinted near-black and near-white look designed; pure values look like defaults. `tokens-build.mjs` reads these from the brand file, so fix them there.
 - Tune the semantic colours to the brand's lightness and chroma band. Never ship `#22c55e` / `#ef4444` unchanged.
 
 ## 3. Building scales
@@ -71,10 +72,10 @@ Build its own scale; don't invert the light one. Surfaces lift one step per elev
 ## 7. Procedure
 
 1. From the brief: list the attributes, the competitor hues and the place cues; sample real photos with `info`.
-2. Choose the hue (gap + sacred fact) and the chroma peak (personality), then run `info` against the framework defaults.
+2. Choose the hue (gap + sacred fact) and the chroma peak (personality), then run `info` against the framework defaults. If the client supplied a colour, it is the anchor (`--anchor`), not a suggestion.
 3. Choose the neutral hue and set C ≈ 0.01.
 4. Run `palette.mjs scale <h> <c> --name brand`, or `--anchor <hex>`. Run the neutral with `--neutral`, which keeps its tint in every step instead of fading to grey. Then run for the semantic hues at chroma 0.10-0.15.
 5. Map the primitives to semantic tokens for light and dark.
 6. Run the contrast matrix and fix failing steps in L increments of ±0.02.
-7. Check proportions on a rendered page (brand + accent ≤ ~15% of the area). Then run the squint test, grayscale and CVD simulation.
-8. Export HEX + OKLCH, plus Pantone/CMYK for identity colours if print is real.
+7. If a second chromatic colour exists, run the hue-distance check. Check proportions on a rendered page (brand + accent ≤ ~15% of the area). Then run the squint test, grayscale and CVD simulation.
+8. Export with `tokens-build.mjs` (HEX + OKLCH, DTCG and CSS), plus Pantone/CMYK for identity colours if print is real.
