@@ -36,6 +36,8 @@ try {
 const T = brand.tokens || {};
 const problems = [];
 const warnings = [];
+const invalid = [];
+const bad = (m) => { problems.push(m); invalid.push(m); };
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 const normHex = (h) => {
@@ -53,15 +55,15 @@ const cssName = (s) => String(s).replace(/[^a-zA-Z0-9]+/g, '-').replace(/-+$/, '
 const light = {};
 for (const [k, v] of Object.entries(brand.colors || {})) {
   const h = normHex(v);
-  if (!h) problems.push(`colors.${k}: "${v}" is not a hex colour`);
+  if (!h) bad(`colors.${k}: "${v}" is not a hex colour`);
   else light[k] = h;
 }
-if (!Object.keys(light).length) problems.push('brand.json has no colors');
+if (!Object.keys(light).length) bad('brand.json has no colors');
 const dark = {};
 for (const [k, v] of Object.entries(T.dark || {})) {
   const h = normHex(v);
-  if (!h) problems.push(`tokens.dark.${k}: "${v}" is not a hex colour`);
-  else if (!(k in light)) problems.push(`tokens.dark.${k} overrides a colour that is not in colors`);
+  if (!h) bad(`tokens.dark.${k}: "${v}" is not a hex colour`);
+  else if (!(k in light)) bad(`tokens.dark.${k} overrides a colour that is not in colors`);
   else dark[k] = h;
 }
 
@@ -71,19 +73,19 @@ for (const entry of T.scales || []) {
   if (typeof entry === 'string') {
     const p = resolve(baseDir, entry);
     if (!existsSync(p)) {
-      problems.push(`tokens.scales: ${entry} not found`);
+      bad(`tokens.scales: ${entry} not found`);
       continue;
     }
     s = JSON.parse(readFileSync(p, 'utf8'));
   }
   if (!s?.name || !Array.isArray(s.light) || s.light.length !== 12) {
-    problems.push('tokens.scales: each scale needs name and a 12-step light array (palette.mjs scale --format json)');
+    bad('tokens.scales: each scale needs name and a 12-step light array (palette.mjs scale --format json)');
     continue;
   }
   const pick = (arr) => (Array.isArray(arr) ? arr.map((x) => normHex(x.hex ?? x)) : null);
   scales[s.name] = { light: pick(s.light), dark: pick(s.dark) };
   for (const m of ['light', 'dark']) {
-    if (scales[s.name][m] && scales[s.name][m].some((x) => !x)) problems.push(`scale ${s.name}.${m} has a non-hex step`);
+    if (scales[s.name][m] && scales[s.name][m].some((x) => !x)) bad(`scale ${s.name}.${m} has a non-hex step`);
   }
 }
 
@@ -105,7 +107,7 @@ function colorOf(ref, mode) {
 
 for (const [role, ref] of Object.entries(T.semantic || {})) {
   if (colorOf(ref, 'light')) semantic[role] = String(ref);
-  else problems.push(`broken alias: tokens.semantic.${role} -> "${ref}" resolves to nothing`);
+  else bad(`broken alias: tokens.semantic.${role} -> "${ref}" resolves to nothing`);
 }
 const aliasPath = (ref) => {
   const m = String(ref).match(/^([^.]+)\.(\d+)$/);
@@ -133,7 +135,7 @@ for (const p of pairs) {
   for (const mode of modes) {
     const a = colorOf(p.fg, mode), b = colorOf(p.bg, mode);
     if (!a || !b) {
-      problems.push(`pair "${p.label}": ${!a ? p.fg : p.bg} resolves to nothing`);
+      bad(`pair "${p.label}": ${!a ? p.fg : p.bg} resolves to nothing`);
       break;
     }
     const r = contrast(a, b);
@@ -218,7 +220,7 @@ const getPath = (path) => path.split('.').reduce((n, k) => (n && typeof n === 'o
     const target = getPath(node.$value.slice(1, -1));
     if (!target || target.$value === undefined) {
       broken++;
-      problems.push(`broken alias at ${trail.join('.')}: ${node.$value}`);
+      bad(`broken alias at ${trail.join('.')}: ${node.$value}`);
     }
   }
   for (const [k, v] of Object.entries(node)) if (!k.startsWith('$')) walk(v, [...trail, k]);
@@ -268,9 +270,9 @@ for (const w of warnings) console.log(`WARN ${w}`);
 for (const p of problems) console.log(`FAIL ${p}`);
 
 const fatal = problems.length > 0 || warnings.length > 0;
-if (fatal && !noFail && problems.some((p) => p.startsWith('colors') || p.startsWith('tokens.') || p.startsWith('brand.json'))) {
+if (invalid.length) {
   console.log('Input is invalid: nothing written.');
-  process.exit(1);
+  process.exit(2);
 }
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'brand.tokens.json'), JSON.stringify(json, null, 2) + '\n');

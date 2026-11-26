@@ -11,6 +11,7 @@ abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 mkdir -p "$(dirname "$1")"; out="$(abs "$1")"; scene="$2"; shift 2
 photos=(); refs=(); look=""; ratio=""
 while [ $# -gt 0 ]; do
+  case "$1" in --photo|--look|--look-file|--ratio) [ $# -ge 2 ] || { echo "$1 needs a value" >&2; echo "$usage" >&2; exit 2; } ;; esac
   case "$1" in
     --photo) [ -f "${2:-}" ] || { echo "--photo: file not found: ${2:-}" >&2; exit 2; }; photos+=("$(abs "$2")"); shift 2 ;;
     --look) look="${2:-}"; shift 2 ;;
@@ -54,6 +55,7 @@ log="$(mktemp)"; trap 'rm -f "$log"' EXIT
 imgs=()
 for f in ${photos[@]+"${photos[@]}"} ${refs[@]+"${refs[@]}"}; do imgs+=(-i "$f"); done
 
+rm -f "$out"
 # Prompt goes via stdin because -i is variadic and would swallow a positional prompt.
 printf '%s' "$prompt" | codex exec --skip-git-repo-check --ephemeral -s workspace-write -C "$workdir" ${imgs[@]+"${imgs[@]}"} >"$log" 2>&1 || true
 
