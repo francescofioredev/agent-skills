@@ -1,6 +1,7 @@
 # {{program}} wave {{wave}}: plan
 
 Linear: <project ref, or none>
+Phase: <phase, or none>
 
 ## Goal
 

@@ -107,11 +107,12 @@ All commands print plain lines for scripts; `--json` prints JSON.
 | `fleet whoami [--as N]` | print the session id and the person |
 | `fleet log <program> -m <text>` / `--tail N` | append to or tail `programs/<program>/activity.log` (`<ISO time>\t<person>\t<session>\t<text>`); `claim`, `release`, `decide`, `wave new` and `checkpoint` log automatically |
 | `fleet handoffs [--to P] [--open]` | list handoff files whose frontmatter has `to:` (and `status: open`) |
-| `fleet linear setup <overlay> [-o F]` | turn an overlay's `## Linear` section into a manifest without issues |
+| `fleet linear setup <overlay> [-o F]` | turn an overlay's `## Linear` section into a manifest without issues; `Phases:` become milestones |
 | `fleet linear plan <manifest> [--offline]` / `apply <manifest> [--yes]` | print the create/update/keep tree; `apply` writes it to Linear (exit `5` on an API error) |
 | `fleet linear status [<workspace>]` | counts per kind in `registry/linear.json` |
-| `fleet linear wave <wave dir> [--dry-run]` | one issue per lane of `plan.md`; writes the keys into `state.md` and the briefs |
-| `fleet linear ask <wave dir> --decision\|--human "<title>" [-m T\|--body-file F] [--dry-run]` | one `decision` or `human` issue assigned to me; prints key and URL |
+| `fleet linear metrics <workspace> [--team K]… [--since D] [--json]` | read-only delivery metrics per team, project and phase, and the gates waiting on me |
+| `fleet linear wave <wave dir> [--dry-run]` | one issue per lane of `plan.md`, in its `Phase:` milestone; writes the keys into `state.md` and the briefs |
+| `fleet linear ask <wave dir> --decision\|--human "<title>" [-m T\|--body-file F] [--assignee me\|none\|NAME] [--dry-run]` | one `decision` or `human` issue in the wave's project and phase, assigned to me by default; prints key and URL |
 | `fleet linear update <wave dir> --health on-track\|at-risk\|off-track -m T\|--body-file F [--dry-run]` | the wave's one project update; a rerun edits it |
 | `fleet linear close <wave dir>` | lists lane issues not Done or Canceled (exit `4`); changes nothing |
 | `fleet hook session-start\|prompt\|pre-tool` | hook entry points, see Hooks |
