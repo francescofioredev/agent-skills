@@ -1506,6 +1506,93 @@ def cmd_close(args, root, transport):
     return EXIT_OK
 
 
+STATE_RANK = {"Backlog": 0, "Todo": 1, "In Progress": 2, "In Review": 3, "Done": 4, "Canceled": 4}
+TYPE_RANK = {"triage": 0, "backlog": 0, "unstarted": 1, "started": 2, "completed": 4, "canceled": 4}
+
+
+def state_rank(state):
+    return STATE_RANK.get(state.get("name"), TYPE_RANK.get(state.get("type"), 0))
+
+
+def state_lanes(path):
+    """Lane names from the state.md ## Linear block, in order."""
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    lanes = []
+    for line in md_section(text, "linear"):
+        m = re.match(r"^[-*]\s+([A-Za-z0-9._-]+)\s+·", line)
+        if m:
+            lanes.append(m.group(1))
+    return lanes
+
+
+def cmd_move(args, root, transport, target, lane_names):
+    d, program, wave = wave_dir(args.wave)
+    proj, lanes = parse_plan(d / "plan.md")
+    if not proj:
+        return skipped(args.cmd)
+    names = list(dict.fromkeys(lane_names)) or state_lanes(d / "state.md")
+    if not names:
+        raise Fail(EXIT_USAGE, "%s: no lanes named and no ## Linear block in state.md; run fleet linear wave" % args.cmd)
+    known = {l["lane"] for l in lanes}
+    unknown = [n for n in names if n not in known]
+    if unknown:
+        raise Fail(EXIT_USAGE, "%s: unknown lane %s (plan.md has: %s)" % (args.cmd, ", ".join(unknown), ", ".join(sorted(known)) or "none"))
+    _, lock = locked(root)
+    try:
+        store = Store(root)
+    finally:
+        if lock:
+            lock.__exit__(None, None, None)
+    workspace, _, team = resolve_project(store, proj)
+    ws = store.ws(workspace)
+    entries = {n: ws["issues"].get("%s/%s/%s" % (program, wave, n)) for n in names}
+    missing = [n for n, e in entries.items() if not e]
+    if missing:
+        raise Fail(EXIT_USAGE, "%s: lane %s has no issue; run fleet linear wave" % (args.cmd, ", ".join(missing)))
+    api = make_api(workspace, transport)
+    if not api:
+        raise Fail(EXIT_USAGE, "no API key: run security add-generic-password -s fleet-linear -a %s -w, or set LINEAR_API_KEY" % workspace)
+    rows = []
+    try:
+        check_workspace(api, ws, workspace, record=False)
+        live = {}
+        for n, e in entries.items():
+            issue = api.issue_state(e["id"])
+            if not issue:
+                raise Fail(EXIT_USAGE, "%s: lane %s: issue %s is deleted in Linear" % (args.cmd, n, e.get("identifier") or e["id"]))
+            live[n] = issue.get("state") or {}
+        goal = state_rank({"name": target})
+        for n, e in entries.items():
+            st = live[n]
+            ident = e.get("identifier") or "-"
+            if state_rank(st) >= goal:
+                rows.append((n, ident, "keep (%s)" % (st.get("name") or "?")))
+                continue
+            rows.append((n, ident, "move %s -> %s" % (st.get("name") or "?", target)))
+            if not args.dry_run:
+                sid = api.states(team_id(ws, team)).get(target)
+                if not sid:
+                    raise Fail(EXIT_USAGE, "team %s has no workflow state %s" % (team, target))
+                api.m(M_ISSUE_UPD, "issueUpdate", id=e["id"], input={"stateId": sid})
+    except ApiError as e:
+        for r in rows:
+            print("%s · %s · %s" % r)
+        raise Fail(EXIT_API, "Linear API: %s" % e)
+    for r in rows:
+        print("%s · %s · %s" % r)
+    if args.dry_run:
+        print("dry run: nothing written")
+    return EXIT_OK
+
+
+def cmd_start(args, root, transport):
+    return cmd_move(args, root, transport, "In Progress", args.lanes)
+
+
+def cmd_done(args, root, transport):
+    return cmd_move(args, root, transport, "Canceled" if args.canceled else "Done", args.lanes)
+
+
 def color_on():
     return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
@@ -1559,6 +1646,17 @@ def build_parser():
     sp = sub.add_parser("close", help="list lane issues not Done or Canceled; exit 4 when any")
     sp.add_argument("wave")
     sp.set_defaults(fn=cmd_close)
+    sp = sub.add_parser("start", help="move lane issues to In Progress (all lanes in state.md when none named); never backwards")
+    sp.add_argument("wave")
+    sp.add_argument("lanes", nargs="*")
+    sp.add_argument("--dry-run", action="store_true", help="print the moves only")
+    sp.set_defaults(fn=cmd_start)
+    sp = sub.add_parser("done", help="move lane issues that end without a PR to Done, or Canceled; never backwards")
+    sp.add_argument("wave")
+    sp.add_argument("lanes", nargs="+")
+    sp.add_argument("--canceled", action="store_true", help="move to Canceled instead of Done")
+    sp.add_argument("--dry-run", action="store_true", help="print the moves only")
+    sp.set_defaults(fn=cmd_done)
     return p
 
 

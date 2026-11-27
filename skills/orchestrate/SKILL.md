@@ -137,7 +137,7 @@ User feedback on delivered work is a bug. In `full` it goes to the owning lane o
 - At most 8 lanes live in `full` and 5 in `lean`. Lanes run at most 3 foreground children each.
 - `full` only: launch the standing `integrator` with the merge authority and the merge queue in `state.md`, and the `verifier` for preflight, before the first implementer.
 - Keep `state.md` current: lane → agent id → role → model → branch → PR → state, and one Worktrees row per lane worktree. `fleet checkpoint` after launch.
-- Linear overlay: the issues already exist from §2; each brief starts with its issue key and branch name, which the lane uses.
+- Linear overlay: the issues already exist from §2; each brief starts with its issue key and branch name, which the lane uses. Once the lanes are launched, `fleet linear start <wave dir>` moves them to In Progress.
 
 ## 5 · Questions and decisions
 
@@ -194,7 +194,7 @@ A question is **tier A** when any trigger holds; otherwise it is **tier B**:
 - `full`: the `integrator` owns the queue and merges continuously in dependency order within the wave's authority. It never waits for your questions. After each merge train, the `verifier` runs the wave's acceptance on main. Red goes back to the owning lane.
 - `lean`: each implementer merges its own PR at green CI when you give it the go, in dependency order. After the last merge, spawn one `code-reviewer` with `Depth: static` on `git diff <wave base>..origin/main`; its fix findings go to one follow-up implementer.
 - A merged lane's worktree is removed at once by whoever merged it: the implementer in `lean`, the integrator in `full`.
-- After the wave: tracker reconciled (with a Linear overlay, `fleet linear update <wave dir> --health … -m "…"`; else `tracker-writer`), `fleet use` for merged numbers, then close the wave (§11).
+- After the wave: tracker reconciled (with a Linear overlay, `fleet linear update <wave dir> --health … -m "…"`; else `tracker-writer`), `fleet use` for merged numbers, then close the wave (§11). A lane that ends without a PR (design, research, harvest) gets `fleet linear done <wave dir> <lane>`; a PR lane is moved by the GitHub integration.
 
 ## 10 · Report to the user
 
@@ -221,7 +221,7 @@ A wave is `open` while lanes run, `paused` when work stops with handoffs to resu
 
 ## Linear
 
-When the overlay has a `## Linear` section with `Tracker: linear`, follow `references/linear.md`: the project goes in `plan.md` (`Linear: <project ref>`), `fleet linear wave` once the user approves the wave table (§2), `fleet linear ask` for questions and human steps (§5), `fleet linear update` at wave end (§9), `fleet linear close` before closing (§11). A new client team follows the Workspace standard checklist there. `orchestrate linear setup <repo|program>` and `orchestrate linear backfill <program…>` run the procedures of the same name in that file.
+When the overlay has a `## Linear` section with `Tracker: linear`, follow `references/linear.md`: the project goes in `plan.md` (`Linear: <project ref>`), `fleet linear wave` once the user approves the wave table (§2), `fleet linear start` after launch (§4), `fleet linear ask` for questions and human steps (§5), `fleet linear done` for lanes without a PR (§9), `fleet linear update` at wave end (§9), `fleet linear close` before closing (§11). A new client team follows the Workspace standard checklist there. `orchestrate linear setup <repo|program>` and `orchestrate linear backfill <program…>` run the procedures of the same name in that file.
 
 ## Topology
 
