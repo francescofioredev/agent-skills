@@ -26,13 +26,15 @@ TYPE_GROUP = "Type"
 DEFAULT_LABELS = ([{"name": n, "group": TYPE_GROUP} for n in ("feature", "bug", "design", "ops", "docs", "research")]
                   + [{"name": n} for n in ("decision", "human", "blocked", "backfill")])
 PROJECT_STATUS = ("backlog", "planned", "started", "paused", "completed", "canceled")
+PROJECT_STATUS_NAME = {"backlog": "Backlog", "planned": "Planned", "started": "In Progress", "paused": "Paused",
+                       "completed": "Completed", "canceled": "Canceled"}
 INITIATIVE_STATUS = ("Planned", "Active", "Completed")
 HEALTH = ("onTrack", "atRisk", "offTrack")
 DATE_FIELDS = {"project": ("startDate", "targetDate"), "issue": ("createdAt", "completedAt")}
 WAVE = re.compile(r"^\d+(\.\d+)?$")
 RANGE = re.compile(r"^(\d+)-(\d+)$")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-KINDS = ("labels", "initiatives", "projects", "issues", "updates")
+KINDS = ("labels", "initiatives", "projects", "milestones", "issues", "updates")
 
 
 def load_fleet():
@@ -97,6 +99,21 @@ M_UPDATE = ("mutation ProjectUpdateCreate($input: ProjectUpdateCreateInput!) "
 M_UPDATE_UPD = ("mutation ProjectUpdateUpdate($id: String!, $input: ProjectUpdateUpdateInput!) "
                 "{ projectUpdateUpdate(id: $id, input: $input) { success } }")
 Q_ISSUE_STATE = "query IssueState($id: String!) { issue(id: $id) { identifier state { name type } } }"
+Q_MILESTONES = ("query Milestones($project: String!) "
+                "{ project(id: $project) { projectMilestones { nodes { id name sortOrder } } } }")
+M_MILESTONE = ("mutation MilestoneCreate($input: ProjectMilestoneCreateInput!) "
+               "{ projectMilestoneCreate(input: $input) { success projectMilestone { id } } }")
+M_MILESTONE_UPD = ("mutation MilestoneUpdate($id: String!, $input: ProjectMilestoneUpdateInput!) "
+                   "{ projectMilestoneUpdate(id: $id, input: $input) { success } }")
+Q_USERS = "query Users { users { nodes { id name displayName } } }"
+# pages of 50: 100 issues with nested labels exceed Linear's query complexity limit
+Q_METRICS_PROJECTS = ("query MetricsProjects($after: String) { projects(first: 50, after: $after) { nodes { id name state "
+                      "teams { nodes { key name } } projectMilestones { nodes { id name sortOrder } } } "
+                      "pageInfo { hasNextPage endCursor } } }")
+Q_METRICS_ISSUES = ("query MetricsIssues($after: String) { issues(first: 50, after: $after) { nodes { identifier title "
+                    "url description createdAt startedAt completedAt canceledAt state { type } "
+                    "labels(first: 10) { nodes { name } } assignee { id displayName } project { id } "
+                    "projectMilestone { id name } team { key name } } pageInfo { hasNextPage endCursor } } }")
 
 
 class SameHostRedirect(urllib.request.HTTPRedirectHandler):
@@ -182,17 +199,26 @@ class Api:
         nodes = self.q(Q_TEAM, key=key)["teams"]["nodes"]
         return nodes[0]["id"] if nodes else None
 
+    def paged(self, query, field):
+        nodes, after = [], None
+        while True:
+            page = self.q(query, after=after)[field]
+            nodes += page["nodes"]
+            info = page.get("pageInfo") or {}
+            if not info.get("hasNextPage") or not info.get("endCursor"):
+                return nodes
+            after = info["endCursor"]
+
     def labels(self):
-        def fetch():
-            nodes, after = [], None
-            while True:
-                page = self.q(Q_LABELS, after=after)["issueLabels"]
-                nodes += page["nodes"]
-                info = page.get("pageInfo") or {}
-                if not info.get("hasNextPage") or not info.get("endCursor"):
-                    return nodes
-                after = info["endCursor"]
-        return self.memo("labels", fetch)
+        return self.memo("labels", lambda: self.paged(Q_LABELS, "issueLabels"))
+
+    def find_milestone(self, project_id, name):
+        proj = self.q(Q_MILESTONES, project=project_id).get("project") or {}
+        nodes = (proj.get("projectMilestones") or {}).get("nodes") or []
+        return next(({"id": n["id"]} for n in nodes if n["name"].lower() == name.lower()), None)
+
+    def users(self):
+        return self.memo("users", lambda: self.q(Q_USERS)["users"]["nodes"])
 
     def find_label(self, name, team_id, is_group):
         hits = [l for l in self.labels() if l["name"].lower() == name.lower() and bool(l.get("isGroup")) == is_group
@@ -222,7 +248,11 @@ class Api:
 
     def project_status(self, kind):
         nodes = self.memo("pstatus", lambda: self.q(Q_STATUSES)["projectStatuses"]["nodes"])
-        return next((s["id"] for s in nodes if s.get("type") == kind), None)
+        # the UI has no paused group: Paused is a started-type status, so match by name before type
+        name = PROJECT_STATUS_NAME.get(kind, "")
+        hit = next((s["id"] for s in nodes if (s.get("name") or "").lower() == name.lower()), None)
+        return hit or next((s["id"] for s in nodes if s.get("type") == kind
+                            and (s.get("name") or "").lower() != "paused"), None)
 
     def viewer(self):
         return self.memo("viewer", lambda: self.q(Q_VIEWER)["viewer"]["id"])
@@ -322,6 +352,12 @@ def label_specs(m):
            [{"name": n, "group": l.get("group")} for n, l in wanted.items()]
 
 
+def same_project(ws, a, b):
+    """Two project refs name one Linear project: equal, or registry aliases with one id."""
+    ids = [(ws["projects"].get(r) or {}).get("id") for r in (a, b)]
+    return a == b or (ids[0] is not None and ids[0] == ids[1])
+
+
 def validate(m, ws):
     errs = []
 
@@ -404,6 +440,24 @@ def validate(m, ws):
             err(where, "waves", "must be a list of wave refs")
         projects.add(p.get("ref"))
 
+    milestones = {r: e.get("project") for r, e in ws["milestones"].items()}
+    for where, ms in items("milestones"):
+        text(where, ms, "name")
+        text(where, ms, "description", required=False)
+        if ms.get("project") not in projects:
+            err(where, "project", "unknown project %r (not in the manifest or the registry)" % ms.get("project"))
+        if ms.get("sortOrder") is not None and (not isinstance(ms["sortOrder"], (int, float)) or isinstance(ms["sortOrder"], bool)):
+            err(where, "sortOrder", "must be a number")
+        v = ms.get("targetDate")
+        if v is not None:
+            try:
+                if not isinstance(v, str) or not DAY.match(v):
+                    raise ValueError
+                dt.date.fromisoformat(v)
+            except ValueError:
+                err(where, "targetDate", "must be a date YYYY-MM-DD")
+        milestones[ms.get("ref")] = ms.get("project")
+
     now = dt.datetime.now(dt.timezone.utc)
     for where, i in items("issues"):
         text(where, i, "title")
@@ -411,8 +465,14 @@ def validate(m, ws):
         text(where, i, "state", required=False)
         if i.get("project") not in projects:
             err(where, "project", "unknown project %r (not in the manifest or the registry)" % i.get("project"))
-        if i.get("assignee") not in (None, "me"):
-            err(where, "assignee", 'must be null or "me"')
+        a = i.get("assignee")
+        if a not in (None, "me") and not (isinstance(a, dict) and isinstance(a.get("id"), str) and a["id"]):
+            err(where, "assignee", 'must be null, "me" or {"id": "<user id>"}')
+        if i.get("milestone") is not None:
+            if i["milestone"] not in milestones:
+                err(where, "milestone", "unknown milestone %r (not in the manifest or the registry)" % i["milestone"])
+            elif not same_project(ws, milestones[i["milestone"]], i.get("project")):
+                err(where, "milestone", "%s belongs to project %s, not %s" % (i["milestone"], milestones[i["milestone"]], i.get("project")))
         labels = i.get("labels") or []
         if not isinstance(labels, list):
             err(where, "labels", "must be a list")
@@ -549,6 +609,9 @@ def build_plan(m, ws, api, keep_issues=False):
     upd_by_proj = {}
     for u in m.get("updates") or []:
         upd_by_proj.setdefault(u["project"], []).append(u)
+    ms_by_proj = {}
+    for ms in m.get("milestones") or []:
+        ms_by_proj.setdefault(ms["project"], []).append(ms)
 
     def reconcile(entry_map, ref, payload, finder):
         """create, update or keep; an object found in Linear is adopted and updated once to match the manifest."""
@@ -583,7 +646,26 @@ def build_plan(m, ws, api, keep_issues=False):
         if waves:
             notes.append("waves %s" % ", ".join(waves))
         p.add(1, act, "project", pr["name"], ref, notes, obj=pr, sum=s, drop=drop)
+        plan_milestones(ref, 2)
         plan_children(ref, 2)
+
+    def plan_milestones(pref, depth):
+        pid = (ws["projects"].get(pref) or {}).get("id")
+        for ms in ms_by_proj.get(pref, []):
+            ref, name = ms["ref"], ms["name"]
+            payload = {k: ms.get(k) for k in ("name", "description", "targetDate", "sortOrder")}
+            if ref not in ws["milestones"]:
+                # registry project refs have aliases: match the milestone by project id and name, never by ref
+                alias = next((e for e in ws["milestones"].values() if e.get("name", "").lower() == name.lower()
+                              and same_project(ws, e.get("project"), pref)), None)
+                if alias:
+                    ws["milestones"][ref] = dict(alias, project=pref)
+                    p.adopted += 1
+            def finder(name=name):
+                found = api.find_milestone(pid, name) if api and pid else None
+                return dict(found, project=pref, name=name) if found else None
+            act, s, notes = reconcile(ws["milestones"], ref, payload, finder)
+            p.add(depth, act, "milestone", "milestone %s" % name, ref, notes, obj=ms, sum=s)
 
     def plan_children(pref, depth):
         pid = (ws["projects"].get(pref) or {}).get("id")
@@ -593,8 +675,18 @@ def build_plan(m, ws, api, keep_issues=False):
                 errs.append('%s: state: no status "%s" in team %s' % (ref, it["state"], tkey))
             payload = {"title": it["title"], "description": it.get("description"), "state": it.get("state"),
                        "labels": sorted(it.get("labels") or [])}
+            payload["project"] = it.get("project")
+            if "milestone" in it:
+                payload["milestone"] = it["milestone"]
+            if "assignee" in it and (it["assignee"] is None or isinstance(it["assignee"], dict)):
+                payload["assignee"] = it["assignee"]
             finder = (lambda: issue_entry(api.find_issue(pid, it["title"]))) if api and pid else None
-            if keep_issues and ref in ws["issues"]:
+            entry = ws["issues"].get(ref)
+            # sums recorded before project was always tracked: still current while nothing else changed
+            legacy = entry and "project" not in (entry.get("fields") or {}) and "milestone" not in it
+            if legacy and entry.get("sum") == digest({k: v for k, v in payload.items() if k != "project"}):
+                act, s, notes = "keep", entry["sum"], []
+            elif keep_issues and entry:
                 act, s, notes = "keep", None, []
             else:
                 act, s, notes = reconcile(ws["issues"], ref, payload, finder)
@@ -629,9 +721,10 @@ def build_plan(m, ws, api, keep_issues=False):
         init_id = (ws["initiatives"].get(iref) or {}).get("id")
         for pr in prs:
             plan_project(pr, init_id)
-    for pref in sorted(set(by_proj) | set(upd_by_proj)):
+    for pref in sorted(set(by_proj) | set(upd_by_proj) | set(ms_by_proj)):
         if pref not in shown_projects:
             p.add(0, None, "head", "project %s (in the registry)" % pref)
+            plan_milestones(pref, 1)
             plan_children(pref, 1)
     if errs:
         raise Fail(EXIT_USAGE, "\n".join(errs))
@@ -712,8 +805,15 @@ def create_dated(api, mutation, field, inp, obj, drop_fields, desc_key="descript
 
 
 def issue_fields(obj):
-    return {"title": obj["title"], "description": obj.get("description") or "", "state": obj.get("state"),
-            "labels": sorted(obj.get("labels") or [])}
+    out = {"title": obj["title"], "description": obj.get("description") or "", "state": obj.get("state"),
+           "labels": sorted(obj.get("labels") or [])}
+    out["project"] = obj.get("project")
+    # optional keys enter only when set, so the sums of older manifests stay valid
+    if "milestone" in obj:
+        out["milestone"] = obj["milestone"]
+    if "assignee" in obj and (obj["assignee"] is None or isinstance(obj["assignee"], dict)):
+        out["assignee"] = obj["assignee"]
+    return out
 
 
 def issue_changes(api, ws, tid, old, new, description):
@@ -733,6 +833,22 @@ def issue_changes(api, ws, tid, old, new, description):
             inp["stateId"] = api.states(tid)[new["state"]]
         added = [n for n in new["labels"] if n not in old.get("labels", [])]
         removed = [n for n in old.get("labels", []) if n not in new["labels"]]
+    o = old or {}
+    # no recorded project (older record): nothing to compare, so no move
+    moved = "project" in o and not same_project(ws, o["project"], new["project"])
+    if moved:
+        inp["projectId"] = ws["projects"][new["project"]]["id"]
+    if new.get("milestone"):
+        if new["milestone"] != o.get("milestone"):
+            inp["projectMilestoneId"] = ws["milestones"][new["milestone"]]["id"]
+    elif o.get("milestone") and ("milestone" in new or moved):
+        inp["projectMilestoneId"] = None
+    if "assignee" in new:
+        a = new["assignee"]
+        if a is None and o.get("assignee", "unknown") is not None:
+            inp["assigneeId"] = None
+        elif a is not None and a != o.get("assignee"):
+            inp["assigneeId"] = a["id"]
     fields = api.fields("IssueUpdateInput")
     if (added or removed) and fields is not None and "addedLabelIds" not in fields:
         fleet.warn("labels not changed: IssueUpdateInput has no addedLabelIds")
@@ -824,6 +940,10 @@ def execute(p, m, ws, api, store):
             inp["projectId"] = ws["projects"][obj["project"]]["id"]
             if obj.get("assignee") == "me":
                 inp["assigneeId"] = api.viewer()
+            elif isinstance(obj.get("assignee"), dict):
+                inp["assigneeId"] = obj["assignee"]["id"]
+            if obj.get("milestone"):
+                inp["projectMilestoneId"] = ws["milestones"][obj["milestone"]]["id"]
             for f in DATE_FIELDS["issue"]:
                 if obj.get(f) is not None and f not in it["drop"]:
                     inp[f] = obj[f]
@@ -832,6 +952,15 @@ def execute(p, m, ws, api, store):
                 inp.pop("description")
             node = create_dated(api, M_ISSUE, "issueCreate", inp, obj, DATE_FIELDS["issue"])["issue"]
             ws["issues"][ref] = dict(issue_entry(node), sum=it["sum"], fields=new)
+        elif kind == "milestone":
+            inp = {k: obj[k] for k in ("name", "description", "targetDate", "sortOrder") if obj.get(k) is not None}
+            if it["action"] == "create":
+                inp["projectId"] = ws["projects"][obj["project"]]["id"]
+                node = api.m(M_MILESTONE, "projectMilestoneCreate", input=inp)["projectMilestone"]
+                ws["milestones"][it["ref"]] = {"id": node["id"], "project": obj["project"], "name": obj["name"]}
+            else:
+                api.m(M_MILESTONE_UPD, "projectMilestoneUpdate", id=ws["milestones"][it["ref"]]["id"], input=inp)
+            ws["milestones"][it["ref"]]["sum"] = it["sum"]
         elif kind == "link":
             entry = ws["issues"][it["ref"]]
             inp = {"issueId": entry["id"], "url": obj["url"], "title": obj.get("title") or obj["url"]}
@@ -929,7 +1058,7 @@ def setup_manifest(path, program=None):
     lines = linear_section(text)
     if lines is None:
         raise Fail(EXIT_USAGE, "%s: no ## Linear section" % path)
-    fields, projects, cur = {}, [], None
+    fields, projects, phases, cur = {}, [], [], None
     for line in lines:
         mm = re.match(r"^(\s*)[-*]\s+(.*)$", line)
         if not mm:
@@ -944,6 +1073,11 @@ def setup_manifest(path, program=None):
             if not sep or not name.strip():
                 raise Fail(EXIT_USAGE, "%s: Projects: %r is not <name>: <refs>" % (path, body))
             projects.append((name.strip(), refs.strip()))
+        elif cur == "phases":
+            name, sep, names = body.rpartition(":")
+            if not sep or not name.strip():
+                raise Fail(EXIT_USAGE, "%s: Phases: %r is not <project>: <phase>, <phase>" % (path, body))
+            phases.append((name.strip(), [x.strip().lower() for x in names.split(",") if x.strip()]))
     tracker = (fields.get("tracker") or "linear").lower()
     if tracker in ("github", "none"):
         return None, "Tracker: %s" % tracker
@@ -977,6 +1111,15 @@ def setup_manifest(path, program=None):
         seen.add(ref)
         m["projects"].append({"ref": ref, "name": name, "initiative": iref,
                               "waves": parse_refs(refs, programs, "%s: %s" % (path, name))})
+    if "phases" in fields:
+        m["milestones"] = []
+        by_name = {p["name"].lower(): p["ref"] for p in m["projects"]}
+        for name, names in phases:
+            pref = by_name.get(name.lower())
+            if not pref:
+                raise Fail(EXIT_USAGE, "%s: Phases: no project %r in Projects" % (path, name))
+            for i, ph in enumerate(dict.fromkeys(names), 1):
+                m["milestones"].append({"ref": "%s/%s" % (pref, slug(ph)), "project": pref, "name": ph, "sortOrder": i})
     return m, None
 
 
@@ -1218,6 +1361,28 @@ def parse_plan(path):
     return proj, lanes
 
 
+def parse_phase(path):
+    m = re.search(r"(?mi)^\s*[-*]?\s*Phase:\s*(.*?)\s*$", path.read_text(encoding="utf-8"))
+    phase = m.group(1).strip("` ").lower() if m else ""
+    return None if not phase or phase == "none" or phase.startswith("<") else phase
+
+
+def phase_milestone(store, workspace, pref, phase):
+    """The registry milestone ref for a plan.md Phase:, found through project aliases."""
+    if not phase:
+        return None
+    ws = store.ws(workspace)
+    ref = "%s/%s" % (pref, slug(phase))
+    if ref in ws["milestones"]:
+        return ref
+    hit = next((r for r, e in sorted(ws["milestones"].items()) if (e.get("name") or "").lower() == phase
+                and same_project(ws, e.get("project"), pref)), None)
+    if not hit:
+        raise Fail(EXIT_USAGE, "plan.md: Phase: no milestone %s in registry/linear.json; add it to Phases: in the overlay, "
+                               "then run fleet linear setup <overlay> and fleet linear apply" % ref)
+    return hit
+
+
 def resolve_project(store, ref):
     """(workspace, bare project ref, team key) for a Linear: line, with an optional <workspace>/ prefix."""
     spaces = store.data["workspaces"]
@@ -1234,7 +1399,9 @@ def resolve_project(store, ref):
                    % (ref, ", ".join(n for n, _ in hits), ref))
     name, bare = hits[0]
     w = spaces[name]
-    team = w["projects"][bare].get("team") or (w.get("team") or {}).get("key")
+    entry = w["projects"][bare]
+    team = entry.get("team") or next((e.get("team") for e in w["projects"].values()
+                                      if e.get("team") and entry.get("id") and e.get("id") == entry["id"]), None)
     if not team:
         raise Fail(EXIT_USAGE, "plan.md: Linear: project %s has no team key in registry/linear.json; run fleet linear plan "
                                "on its overlay manifest to record it" % bare)
@@ -1382,6 +1549,7 @@ def cmd_wave(args, root, transport):
     proj, lanes = parse_plan(d / "plan.md")
     if not proj:
         return skipped("wave")
+    phase = parse_phase(d / "plan.md")
     if not lanes:
         raise Fail(EXIT_USAGE, "%s: no lane table (a table whose first column is lane)" % (d / "plan.md"))
     check_lanes(lanes, d / "plan.md")
@@ -1391,6 +1559,7 @@ def cmd_wave(args, root, transport):
 
     def build(store):
         workspace, pref, team = resolve_project(store, proj)
+        mref = phase_milestone(store, workspace, pref, phase)
         issues = []
         for l in lanes:
             brief = d / "briefs" / ("%s.md" % l["lane"])
@@ -1402,8 +1571,11 @@ def cmd_wave(args, root, transport):
             ref = "%s/%s/%s" % (program, wave, l["lane"])
             refs[l["lane"]] = ref
             title = "W%s · %s" % (nn.group(0) if nn else wave, l["lane"]) + (": %s" % goal if goal else "")
-            issues.append({"ref": ref, "project": pref, "title": title, "description": body, "state": "Todo",
-                           "assignee": None, "labels": [type_label(l["lane"], l["role"], goal)]})
+            it = {"ref": ref, "project": pref, "title": title, "description": body, "state": "Todo",
+                  "labels": [type_label(l["lane"], l["role"], goal)]}
+            if mref:
+                it["milestone"] = mref
+            issues.append(it)
         return wave_manifest(workspace, team, "issues", issues)
 
     ws = run_manifest(root, transport, build, "wave %s/%s" % (program, wave), args.dry_run, keep_issues=True)
@@ -1421,6 +1593,24 @@ def cmd_wave(args, root, transport):
     return EXIT_OK
 
 
+def ask_assignee(value, workspace, transport):
+    """me, none or a workspace user matched by display name or name."""
+    v = (value or "me").strip()
+    if v.lower() in ("me", "none"):
+        return "me" if v.lower() == "me" else None
+    api = make_api(workspace, transport)
+    if not api:
+        raise Fail(EXIT_USAGE, "--assignee %s needs the API key to look up workspace users" % v)
+    try:
+        users = api.users()
+    except ApiError as e:
+        raise Fail(EXIT_API, "Linear API: %s" % e)
+    hit = next((u for u in users if v.lower() in ((u.get("displayName") or "").lower(), (u.get("name") or "").lower())), None)
+    if not hit:
+        raise Fail(EXIT_USAGE, "--assignee: no workspace user named %r" % v)
+    return {"id": hit["id"]}
+
+
 def cmd_ask(args, root, transport):
     d, program, wave = wave_dir(args.wave)
     proj, _ = parse_plan(d / "plan.md")
@@ -1430,11 +1620,18 @@ def cmd_ask(args, root, transport):
     text = body_text(args) or (DECISION_BODY if args.decision else HUMAN_BODY).strip()
     body = "%s\n\nfleet: programs/%s/waves/%s\n" % (text, program, wave)
     ref = ask_ref(program, wave, args.title)
+    phase = parse_phase(d / "plan.md")
 
     def build(store):
         workspace, pref, team = resolve_project(store, proj)
-        return wave_manifest(workspace, team, "issues", [{"ref": ref, "project": pref, "title": args.title, "description": body,
-                                                          "state": "Todo", "assignee": "me", "labels": [kind]}])
+        it = {"ref": ref, "project": pref, "title": args.title, "description": body, "state": "Todo", "labels": [kind]}
+        who = ask_assignee(args.assignee, workspace, transport)
+        if who:
+            it["assignee"] = who
+        mref = phase_milestone(store, workspace, pref, phase)
+        if mref:
+            it["milestone"] = mref
+        return wave_manifest(workspace, team, "issues", [it])
 
     ws = run_manifest(root, transport, build, "ask %s" % ref, args.dry_run, keep_issues=True)
     if ws is not None:
@@ -1597,6 +1794,166 @@ def color_on():
     return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
 
+GATE_LABELS = ("decision", "human")
+STATE_BUCKET = {"completed": "done", "started": "inProgress", "unstarted": "todo", "backlog": "todo", "triage": "todo",
+                "canceled": "canceled"}
+
+
+def utcnow():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def ts(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+
+
+def span(a, b):
+    return round((b - a).total_seconds() / 86400, 1)
+
+
+def rank(xs, q):
+    xs = sorted(xs)
+    return xs[max(1, int(-(-len(xs) * q // 1))) - 1] if xs else None
+
+
+def spread(xs):
+    return {"n": len(xs), "median": rank(xs, 0.5), "p85": rank(xs, 0.85)}
+
+
+def gate_label(i):
+    names = [l["name"].lower() for l in (i.get("labels") or {}).get("nodes") or []]
+    return next((g for g in GATE_LABELS if g in names), None)
+
+
+def decider(text):
+    m = re.search(r"(?mi)^[\s>*_-]*Decider[*_]*\s*:[*_]*\s*(.+?)\s*$", text or "")
+    return m.group(1).strip("*_ ") or None if m else None
+
+
+def metrics_report(projects, issues, viewer, workspace, since, teams_wanted, now):
+    stype = lambda i: (i.get("state") or {}).get("type")
+    in_window = lambda i: bool(i.get("completedAt")) and (since is None or i["completedAt"][:10] >= since)
+    teams, proj_of = {}, {}
+    for pr in projects:
+        tn = (pr.get("teams") or {}).get("nodes") or []
+        if tn:
+            proj_of[pr["id"]] = tn[0]["key"]
+            teams.setdefault(tn[0]["key"], tn[0]["name"])
+    for i in issues:
+        if i.get("team"):
+            teams.setdefault(i["team"]["key"], i["team"]["name"])
+    want = {k.upper() for k in teams_wanted or []}
+    by_proj = {}
+    for i in issues:
+        if i.get("project"):
+            by_proj.setdefault(i["project"]["id"], []).append(i)
+
+    def wait(i):
+        return span(ts(i["createdAt"]), ts(i.get("completedAt")) or now)
+
+    def project_block(pr):
+        its = by_proj.get(pr["id"], [])
+        counts = {"done": 0, "inProgress": 0, "todo": 0, "canceled": 0}
+        for i in its:
+            b = STATE_BUCKET.get(stype(i))
+            if b:
+                counts[b] += 1
+        work = [i for i in its if not gate_label(i) and stype(i) == "completed" and in_window(i)]
+        weeks = {}
+        for i in work:
+            y, w, _ = ts(i["completedAt"]).isocalendar()
+            k = "%d-W%02d" % (y, w)
+            weeks[k] = weeks.get(k, 0) + 1
+        phases = []
+        for ms in sorted((pr.get("projectMilestones") or {}).get("nodes") or [], key=lambda x: (x.get("sortOrder") or 0, x["name"])):
+            mi = [i for i in its if (i.get("projectMilestone") or {}).get("id") == ms["id"]]
+            starts = [ts(i.get("startedAt") or i["createdAt"]) for i in mi]
+            closed = bool(mi) and all(stype(i) in ("completed", "canceled") for i in mi)
+            ends = [ts(i.get("completedAt") or i.get("canceledAt")) for i in mi if i.get("completedAt") or i.get("canceledAt")]
+            start = min(starts) if starts else None
+            end = max(ends) if closed and ends else None
+            gates = [wait(i) for i in mi if gate_label(i) and stype(i) != "canceled"]
+            phases.append({"name": ms["name"], "order": len(phases) + 1, "start": start.date().isoformat() if start else None,
+                           "end": end.date().isoformat() if end else None, "open": end is None,
+                           "days": span(start, end or now) if start else None,
+                           "issues": {"done": sum(stype(i) == "completed" for i in mi),
+                                      "open": sum(stype(i) not in ("completed", "canceled") for i in mi)},
+                           "gateWaitDays": round(sum(gates), 1) if gates else None})
+        return {"name": pr["name"], "state": pr.get("state"), "issues": counts, "phases": phases,
+                "throughput": [{"week": k, "done": weeks[k]} for k in sorted(weeks)],
+                "cycleDays": spread([span(ts(i["startedAt"]), ts(i["completedAt"])) for i in work if i.get("startedAt")]),
+                "leadDays": spread([span(ts(i["createdAt"]), ts(i["completedAt"])) for i in work])}
+
+    def gate_block(i):
+        a = (i.get("assignee") or {}).get("displayName")
+        return {"id": i["identifier"], "title": i["title"], "phase": (i.get("projectMilestone") or {}).get("name"),
+                "assignee": a or decider(i.get("description")), "createdAt": i["createdAt"],
+                "completedAt": i.get("completedAt"), "waitDays": wait(i), "open": stype(i) != "completed"}
+
+    out = []
+    for key in sorted(teams):
+        if want and key not in want:
+            continue
+        projs = sorted((p for p in projects if proj_of.get(p["id"]) == key), key=lambda p: p["name"].lower())
+        gates = [i for i in issues if (i.get("team") or {}).get("key") == key and gate_label(i) and stype(i) != "canceled"
+                 and (stype(i) != "completed" or in_window(i))]
+        out.append({"key": key, "name": teams[key], "projects": [project_block(p) for p in projs],
+                    "gates": [gate_block(i) for i in sorted(gates, key=lambda i: i["createdAt"])]})
+    needs = [i for i in issues if gate_label(i) and stype(i) not in ("completed", "canceled")
+             and (i.get("assignee") or {}).get("id") == viewer and (not want or (i.get("team") or {}).get("key") in want)]
+    return {"version": 1, "workspace": workspace, "generatedAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "since": since,
+            "teams": out,
+            "needsMe": [{"id": i["identifier"], "title": i["title"], "team": (i.get("team") or {}).get("key"),
+                         "label": gate_label(i), "createdAt": i["createdAt"], "url": i.get("url")}
+                        for i in sorted(needs, key=lambda i: i["createdAt"])]}
+
+
+def render_metrics(r):
+    fmt = lambda d: "-" if d["n"] == 0 else "%s/%s d (n %d)" % (d["median"], d["p85"], d["n"])
+    lines = ["%s  generated %s  since %s" % (r["workspace"], r["generatedAt"], r["since"] or "all")]
+    for t in r["teams"]:
+        lines.append("")
+        lines.append("%s · %s" % (t["key"], t["name"]))
+        for p in t["projects"]:
+            c = p["issues"]
+            lines.append("  %s [%s]  done %d  in progress %d  todo %d  canceled %d  cycle %s  lead %s  done/wk %s" % (
+                p["name"], p["state"] or "-", c["done"], c["inProgress"], c["todo"], c["canceled"],
+                fmt(p["cycleDays"]), fmt(p["leadDays"]), ",".join(str(w["done"]) for w in p["throughput"][-4:]) or "-"))
+            for ph in p["phases"]:
+                lines.append("    %d %s  %s → %s  %s d  done %d open %d  gates %s d" % (
+                    ph["order"], ph["name"], ph["start"] or "-", ph["end"] or ("now" if ph["start"] else "-"),
+                    "-" if ph["days"] is None else ph["days"], ph["issues"]["done"], ph["issues"]["open"],
+                    "-" if ph["gateWaitDays"] is None else ph["gateWaitDays"]))
+        for g in t["gates"]:
+            lines.append("  gate %s  %s  %s d%s  %s" % (g["id"], g["assignee"] or "-", g["waitDays"],
+                                                       " open" if g["open"] else "", g["title"]))
+    if r["needsMe"]:
+        lines.append("")
+        lines.append("needs me")
+        for n in r["needsMe"]:
+            lines.append("  %s  %s  %s  %s" % (n["id"], n["label"], n["createdAt"][:10], n["title"]))
+    return "\n".join(lines)
+
+
+def cmd_metrics(args, root, transport):
+    if args.since and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.since):
+        raise Fail(EXIT_USAGE, "--since must be YYYY-MM-DD")
+    api = make_api(args.workspace, transport)
+    if not api:
+        raise Fail(EXIT_USAGE, "no API key: run security add-generic-password -s fleet-linear -a %s -w, or set LINEAR_API_KEY" % args.workspace)
+    ws = Store(root).ws(args.workspace)
+    try:
+        check_workspace(api, ws, args.workspace, record=False)
+        projects = api.paged(Q_METRICS_PROJECTS, "projects")
+        issues = api.paged(Q_METRICS_ISSUES, "issues")
+        viewer = api.viewer()
+    except ApiError as e:
+        raise Fail(EXIT_API, "Linear API: %s" % e)
+    r = metrics_report(projects, issues, viewer, args.workspace, args.since, args.team, utcnow())
+    print(json.dumps(r, indent=2) if args.json else render_metrics(r))
+    return EXIT_OK
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="fleet linear", description=__doc__,
                                 epilog="Exit codes: 0 ok, 3 usage or invalid manifest, 4 git failure or open lane issues (close), 5 Linear API failure.")
@@ -1624,7 +1981,7 @@ def build_parser():
     sp.add_argument("wave")
     sp.add_argument("--dry-run", action="store_true", help="print the plan only")
     sp.set_defaults(fn=cmd_wave)
-    sp = sub.add_parser("ask", help="one decision or human issue in the wave's project, assigned to me")
+    sp = sub.add_parser("ask", help="one decision or human issue in the wave's project and phase")
     sp.add_argument("wave")
     g = sp.add_mutually_exclusive_group(required=True)
     g.add_argument("--decision", action="store_true")
@@ -1633,6 +1990,7 @@ def build_parser():
     g = sp.add_mutually_exclusive_group()
     g.add_argument("-m", "--message", help="the body; default the Decision or Human step skeleton")
     g.add_argument("--body-file")
+    sp.add_argument("--assignee", default="me", help="me (default), none, or a workspace user's display name or name")
     sp.add_argument("--dry-run", action="store_true", help="print the plan only")
     sp.set_defaults(fn=cmd_ask)
     sp = sub.add_parser("update", help="one project update for the wave; a rerun edits it")
@@ -1657,6 +2015,12 @@ def build_parser():
     sp.add_argument("--canceled", action="store_true", help="move to Canceled instead of Done")
     sp.add_argument("--dry-run", action="store_true", help="print the moves only")
     sp.set_defaults(fn=cmd_done)
+    sp = sub.add_parser("metrics", help="delivery metrics per team, project and phase; read-only")
+    sp.add_argument("workspace")
+    sp.add_argument("--team", action="append", help="only this team key; repeat for more")
+    sp.add_argument("--since", help="YYYY-MM-DD: throughput, cycle, lead and closed gates from this day")
+    sp.add_argument("--json", action="store_true", help="as JSON")
+    sp.set_defaults(fn=cmd_metrics)
     return p
 
 

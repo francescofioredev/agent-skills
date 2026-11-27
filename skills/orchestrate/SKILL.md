@@ -102,7 +102,7 @@ Settle, in one `AskUserQuestion`:
 - `full`, or `lean` with 3+ lanes or more than one repo: spawn `planner` (foreground, `model` from Models: Opus for 3+ lanes) with the goal, the issues, the overlay path and the wave dir. Its prompt asks for a model per lane with a one-line reason. It returns `plan.md`, briefs, a hot-file matrix, the proposed model per lane, placeholder number ranges, the preflight list, human-only steps and at most 4 tier-A questions. The model choice stays yours: correct the planner's proposal where you weigh a lane differently. When answers change the plan, edit `plan.md` yourself; do not relaunch the planner.
 - `lean` otherwise: write `plan.md` and the briefs yourself, short, from the overlay, and pick each lane's model.
 - Check free space on the worktree root's volume (`df -h <root>`). Under 20 GB, close stale waves first (§11) and tell the user what is left.
-- Show the user the wave table (`lane · role · model · why this model · goal · owns · depends on`, the reason in one line), the human-only steps as one numbered list of commands, and the tier-A questions in one `AskUserQuestion`. The user can veto a model here. With a Linear overlay, as soon as the user approves the wave table, run `fleet linear wave <wave dir>`, even when the launch comes later. Then launch.
+- Show the user the wave table (`lane · role · model · why this model · goal · owns · depends on`, the reason in one line), the human-only steps as one numbered list of commands, and the tier-A questions in one `AskUserQuestion`. The user can veto a model here. With a Linear overlay, as soon as the user approves the wave table, run `fleet linear wave <wave dir>`, even when the launch comes later; the lane issues land in the `Phase:` milestone of `plan.md`. Then launch.
 
 ### Pipelines by kind of work
 
@@ -137,7 +137,7 @@ User feedback on delivered work is a bug. In `full` it goes to the owning lane o
 - At most 8 lanes live in `full` and 5 in `lean`. Lanes run at most 3 foreground children each.
 - `full` only: launch the standing `integrator` with the merge authority and the merge queue in `state.md`, and the `verifier` for preflight, before the first implementer.
 - Keep `state.md` current: lane → agent id → role → model → branch → PR → state, and one Worktrees row per lane worktree. `fleet checkpoint` after launch.
-- Linear overlay: the issues already exist from §2; each brief starts with its issue key and branch name, which the lane uses. Once the lanes are launched, `fleet linear start <wave dir>` moves them to In Progress.
+- Linear overlay: the issues already exist from §2; each brief starts with its issue key and branch name, which the lane uses, and the issues sit in the wave's phase. Once the lanes are launched, `fleet linear start <wave dir>` moves them to In Progress.
 
 ## 5 · Questions and decisions
 
@@ -152,7 +152,7 @@ A question is **tier A** when any trigger holds; otherwise it is **tier B**:
 | Reopens a recorded decision | contradicts `decisions.md` |
 
 - **Tier B**: you decide, record it with `fleet decide`, tell the lane, and list it in the wave report as "decided, veto by reply". The veto stays open until the PR merges. Lanes keep building.
-- **Tier A**: batch into one `AskUserQuestion` per wave window, at most 4 questions. With a Linear overlay, also record each one with `fleet linear ask <wave dir> --decision "<title>"`, and each human-only step with `--human`, so it stays in the user's "Needs me" view until answered. Each has one plain sentence of context, the consequence of each option and what is already built on the recommended one. Recommended option first. Use the user's own framing as an option when they gave one.
+- **Tier A**: batch into one `AskUserQuestion` per wave window, at most 4 questions. With a Linear overlay, also record each one with `fleet linear ask <wave dir> --decision "<title>"`, and each human-only step with `--human`, so it stays in the user's "Needs me" view until answered. A phase gate is `--decision "Gate · <phase>: …"` with `--assignee` set to its decider. Each has one plain sentence of context, the consequence of each option and what is already built on the recommended one. Recommended option first. Use the user's own framing as an option when they gave one.
 - Before asking, settle what you can: from the docs, invariants and `decisions.md`; then by resuming the lane with more context; then by re-briefing it (at most 3 times); then by delivering the part that does not depend on the answer. A decision you settle that touches a PADR, schema or contract goes through the repo reviewer first.
 - An unanswered tier-A item is parked, never decided by you; the rest of the wave continues.
 - Record every decision with `fleet decide`, including the class, the recommended option and the chosen one. When the user takes the recommendation on at least 80% of a class over a wave, that class becomes tier B from the next wave; say so in the wave report.
@@ -221,7 +221,7 @@ A wave is `open` while lanes run, `paused` when work stops with handoffs to resu
 
 ## Linear
 
-When the overlay has a `## Linear` section with `Tracker: linear`, follow `references/linear.md`: the project goes in `plan.md` (`Linear: <project ref>`), `fleet linear wave` once the user approves the wave table (§2), `fleet linear start` after launch (§4), `fleet linear ask` for questions and human steps (§5), `fleet linear done` for lanes without a PR (§9), `fleet linear update` at wave end (§9), `fleet linear close` before closing (§11). A new client team follows the Workspace standard checklist there. `orchestrate linear setup <repo|program>` and `orchestrate linear backfill <program…>` run the procedures of the same name in that file.
+When the overlay has a `## Linear` section with `Tracker: linear`, follow `references/linear.md`: the project and phase go in `plan.md` (`Linear: <project ref>`, `Phase: <phase>`), `fleet linear wave` once the user approves the wave table (§2), `fleet linear start` after launch (§4), `fleet linear ask` for questions and human steps (§5), `fleet linear done` for lanes without a PR (§9), `fleet linear update` at wave end (§9), `fleet linear close` before closing (§11), `fleet linear metrics <workspace>` for delivery metrics. A new client team follows the Workspace standard checklist there. `orchestrate linear setup <repo|program>` and `orchestrate linear backfill <program…>` run the procedures of the same name in that file.
 
 ## Topology
 
