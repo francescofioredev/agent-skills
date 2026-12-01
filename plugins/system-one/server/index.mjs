@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dataDir } from '../lib/config.mjs';
+import { alwaysLoad, loadingMode } from './loading.mjs';
 
 const VERSION = '0.1.0';
 const toolsDir = process.env.SYSTEM_ONE_TOOLS_DIR || join(dirname(fileURLToPath(import.meta.url)), 'tools');
@@ -54,7 +55,8 @@ async function handle(msg) {
       return;
     case 'ping':
       return reply && send({ id, result: {} });
-    case 'tools/list':
+    case 'tools/list': {
+      const mode = loadingMode();
       return send({
         id,
         result: {
@@ -62,9 +64,11 @@ async function handle(msg) {
             name,
             description,
             inputSchema: inputSchema || { type: 'object' },
+            ...(alwaysLoad(name, mode) && { _meta: { 'anthropic/alwaysLoad': true } }),
           })),
         },
       });
+    }
     case 'tools/call': {
       const tool = tools.get(params?.name);
       if (!tool) return send({ id, error: { code: -32602, message: `unknown tool: ${params?.name}` } });
