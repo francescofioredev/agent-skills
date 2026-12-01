@@ -31,7 +31,7 @@ export async function run({
     accountId = cred.accountId;
     headers.Authorization = `Bearer ${cred.token}`;
   }
-  const body = { model, fields };
+  const body = { model, fields: redactDeep(fields).value };
   if (state !== undefined) body.state = redactDeep(state).value;
   if (images?.length) body.images = images;
   if (documents?.length) body.documents = documents;

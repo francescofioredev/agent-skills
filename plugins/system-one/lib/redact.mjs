@@ -1,6 +1,7 @@
 const RULES = [
   [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, () => '[REDACTED PRIVATE KEY]'],
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (_m, kind) => `${kind} [REDACTED]`],
+  [/\b((?:Proxy-)?Authorization["']?\s*:\s*["']?(?:(?:Bearer|Basic|Token)\s+)?)([^\s"',;]+)/gi, (m, pre, v) => (v.startsWith('[REDACTED') ? m : `${pre}[REDACTED]`)],
   [/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[po]_[A-Za-z0-9]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g, () => '[REDACTED]'],
   [
     /\b([A-Za-z0-9_.-]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Za-z0-9_.-]*)(["']?\s*[:=](?![=>])\s*)(["']?)([^\s"',;]+)/gi,
