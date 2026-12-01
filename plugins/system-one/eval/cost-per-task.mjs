@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EVAL_DIR } from './mine.mjs';
 import { costOf } from './lib/prices.mjs';
-import { listTranscripts, promptText, readEntries } from './lib/transcript.mjs';
+import { listTranscripts, projectRoots, promptText, readEntries } from './lib/transcript.mjs';
 import { loadLogs } from './shadow-report.mjs';
 import { callsBetween, dataDir, isMain, loadImpl, round, share, writeRun } from './lib/util.mjs';
 
@@ -190,19 +190,19 @@ export async function classifyTasks(tasks, classifier) {
 }
 
 async function main(argv) {
-  const a = { workspace: [], since: null, limit: 0, classifier: null, data: dataDir(), 'min-tasks': MIN_TASKS_PER_ARM };
+  const a = { workspace: [], 'projects-root': [], since: null, limit: 0, classifier: null, data: dataDir(), 'min-tasks': MIN_TASKS_PER_ARM };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i].replace(/^--/, '');
     if (!(k in a)) throw new Error(`unknown flag --${k}`);
-    if (k === 'workspace') a.workspace.push(argv[++i]); else a[k] = argv[++i];
+    if (Array.isArray(a[k])) a[k].push(argv[++i]); else a[k] = argv[++i];
   }
   if (!a.workspace.length) {
-    console.error('usage: cost-per-task.mjs --workspace <cwd> [...] [--since <iso>] [--limit N] [--classifier <module>] [--data <dir>] [--min-tasks N]');
+    console.error('usage: cost-per-task.mjs --workspace <cwd> [...] [--projects-root <dir> ...] [--since <iso>] [--limit N] [--classifier <module>] [--data <dir>] [--min-tasks N]');
     process.exit(2);
   }
   const classifier = a.classifier ? await loadImpl(a.classifier) : await defaultClassifier();
   const start = new Date();
-  let tasks = await collectTasks(listTranscripts(a.workspace), { since: a.since });
+  let tasks = await collectTasks(listTranscripts(a.workspace, projectRoots(a['projects-root'])), { since: a.since });
   // With --limit, classify only the most recent N tasks that have a next prompt and report on those.
   if (Number(a.limit)) tasks = tasks.filter((t) => t.next_prompt != null).slice(-Number(a.limit));
   await classifyTasks(tasks, classifier);

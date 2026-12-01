@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Mines router and trimmer datasets from local Claude Code transcripts (read only).
+// Mines router, trimmer and guard datasets from local Claude Code transcripts (read only).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { blocks, listTranscripts, mcpServer, promptText, readEntries, resultText } from './lib/transcript.mjs';
+import { mineGuards } from './lib/guards-mine.mjs';
+import { blocks, listTranscripts, mcpServer, projectRoots, promptText, readEntries, resultText } from './lib/transcript.mjs';
 
 export const EVAL_DIR = path.join(os.homedir(), '.local', 'share', 'system-one', 'eval');
 export const MIN_CHARS = 8000;
@@ -51,6 +52,7 @@ export async function mineFile(t, sink) {
   let route = null;
   let pending = [];
   let pendingSeen = false;
+  let lastText = '';
   const flushRoute = () => { if (route) sink.router(route); route = null; };
   const flushTrim = () => { for (const p of pending) sink.trimmer(p); pending = []; pendingSeen = false; };
 
@@ -58,8 +60,9 @@ export async function mineFile(t, sink) {
     if (t.kind === 'main' && o.isSidechain) continue;
     if (o.type === 'assistant') {
       for (const b of blocks(o)) {
+        if (b.type === 'text' && b.text?.trim()) lastText = b.text.trim();
         if (b.type === 'tool_use') {
-          tools.set(b.id, { name: b.name, input: b.input || {} });
+          tools.set(b.id, { name: b.name, input: b.input || {}, lastText });
           if (route && b.name === 'Skill' && b.input?.skill) route.used.push(String(b.input.skill));
           if (route && b.name?.startsWith('mcp__')) route.used.push(b.name);
         }
@@ -84,7 +87,8 @@ export async function mineFile(t, sink) {
         if (output.length <= MIN_CHARS) continue;
         if (hasSecret(output)) { sink.skip('secret_output'); continue; }
         pending.push({ id: hash(t.file, b.tool_use_id), workspace: t.workspace, cwd: t.cwd, kind: t.kind, session: t.session, ts: o.timestamp,
-          tool_name: call.name, input: call.input, output_chars: output.length, persisted, output, next: { assistant_text: '', tool_calls: [] } });
+          tool_name: call.name, input: call.input, output_chars: output.length, persisted, output,
+          last_assistant_text: call.lastText.slice(0, 2000), next: { assistant_text: '', tool_calls: [] } });
       }
       continue;
     }
@@ -106,59 +110,81 @@ export function finishRoute(r) {
   return { ...r, used };
 }
 
+// Never rewrites an existing outputs/<id>.txt: earlier datasets point at it.
 export function finishTrim(p, outDir) {
   const { output, ...row } = p;
-  fs.writeFileSync(path.join(outDir, 'outputs', `${p.id}.txt`), output);
+  const file = path.join(outDir, 'outputs', `${p.id}.txt`);
+  if (!fs.existsSync(file)) fs.writeFileSync(file, output);
   const nextText = [p.next.assistant_text, ...p.next.tool_calls.map((c) => c.input)].join('\n');
   return { ...row, output_file: `outputs/${p.id}.txt`, lines: output.split('\n').length, referenced_lines: referencedLines(output, nextText) };
 }
 
+export const DATASETS = { router: 'router.jsonl', trim: 'trimmer.jsonl', 'trim-v2': 'trimmer-v2.jsonl', screen: 'screen.jsonl', stop: 'stop.jsonl', compact: 'compact.jsonl' };
+
 async function main(argv) {
   const workspaces = [];
+  const roots = [];
   let out = EVAL_DIR;
+  let datasets = ['router', 'trim'];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--workspace') workspaces.push(argv[++i]);
     else if (argv[i] === '--out') out = argv[++i];
+    else if (argv[i] === '--projects-root') roots.push(argv[++i]);
+    else if (argv[i] === '--datasets') datasets = argv[++i].split(',').map((d) => d.trim()).filter(Boolean);
   }
-  if (!workspaces.length) {
-    console.error('usage: mine.mjs --workspace <cwd> [--workspace <cwd> ...] [--out <dir>]');
+  const unknown = datasets.filter((d) => !DATASETS[d]);
+  if (!workspaces.length || unknown.length) {
+    console.error(`usage: mine.mjs --workspace <cwd> [--workspace <cwd> ...] [--out <dir>] [--projects-root <dir> ...] [--datasets ${Object.keys(DATASETS).join(',')}]`);
     process.exit(2);
   }
   fs.mkdirSync(path.join(out, 'outputs'), { recursive: true });
   // Append-only by id: transcripts get cleaned up, so a re-run must never drop rows mined earlier.
-  const known = new Set();
-  for (const f of ['router.jsonl', 'trimmer.jsonl']) {
-    const file = path.join(out, f);
-    if (fs.existsSync(file)) for (const l of fs.readFileSync(file, 'utf8').split('\n')) if (l) known.add(JSON.parse(l).id);
+  const known = {};
+  const streams = {};
+  for (const d of datasets) {
+    const file = path.join(out, DATASETS[d]);
+    known[d] = new Set();
+    if (fs.existsSync(file)) for (const l of fs.readFileSync(file, 'utf8').split('\n')) if (l) known[d].add(JSON.parse(l).id);
+    streams[d] = fs.createWriteStream(file, { flags: 'a' });
   }
-  const routerOut = fs.createWriteStream(path.join(out, 'router.jsonl'), { flags: 'a' });
-  const trimOut = fs.createWriteStream(path.join(out, 'trimmer.jsonl'), { flags: 'a' });
+  const want = Object.fromEntries(datasets.map((d) => [d, true]));
   const stats = {};
-  const files = listTranscripts(workspaces);
+  const files = listTranscripts(workspaces, projectRoots(roots));
   for (const t of files) {
-    const s = (stats[t.workspace] ??= { files: 0, prompts: 0, prompts_with_use: 0, trims: 0, trims_referenced: 0, skipped: {} });
+    const s = (stats[t.workspace] ??= { files: 0, skipped: {} });
     s.files++;
+    const count = (k) => { s[k] = (s[k] || 0) + 1; };
+    const emit = (d, row) => { known[d].add(row.id); streams[d].write(JSON.stringify(row) + '\n'); count(d); };
     const sink = {
       router: (r) => {
-        if (known.has(r.id)) return;
+        if (!want.router || known.router.has(r.id)) return;
         const row = finishRoute(r);
-        s.prompts++;
-        if (row.used.skills.length || row.used.mcp_tools.length) s.prompts_with_use++;
-        routerOut.write(JSON.stringify(row) + '\n');
+        if (row.used.skills.length || row.used.mcp_tools.length) count('router_with_use');
+        emit('router', row);
       },
       trimmer: (p) => {
-        if (known.has(p.id)) return;
+        const ds = ['trim', 'trim-v2'].filter((d) => want[d] && !known[d].has(p.id));
+        if (!ds.length) return;
         const row = finishTrim(p, out);
-        s.trims++;
-        if (row.referenced_lines.length) s.trims_referenced++;
-        trimOut.write(JSON.stringify(row) + '\n');
+        if (row.referenced_lines.length) count('trim_referenced');
+        for (const d of ds) emit(d, d === 'trim' ? (({ last_assistant_text, ...r }) => r)(row) : row);
       },
       skip: (why) => { s.skipped[why] = (s.skipped[why] || 0) + 1; },
     };
-    try { await mineFile(t, sink); } catch (e) { s.skipped.error = (s.skipped.error || 0) + 1; console.error(`skip ${t.file}: ${e.message}`); }
+    const guardSink = {
+      known: (id) => ['screen', 'stop', 'compact'].some((d) => known[d]?.has(id)),
+      screen: (row) => { if (!known.screen.has(row.id)) emit('screen', row); },
+      stop: (row) => { if (!known.stop.has(row.id)) emit('stop', row); },
+      compact: (row) => { if (!known.compact.has(row.id)) emit('compact', row); },
+      skip: sink.skip,
+    };
+    try {
+      if (want.router || want.trim || want['trim-v2']) await mineFile(t, sink);
+      if (want.screen || want.stop || want.compact) await mineGuards(t, guardSink, want, out, hasSecret);
+    } catch (e) { s.skipped.error = (s.skipped.error || 0) + 1; console.error(`skip ${t.file}: ${e.message}`); }
   }
-  await Promise.all([new Promise((r) => routerOut.end(r)), new Promise((r) => trimOut.end(r))]);
-  const summary = { mined_at: new Date().toISOString(), added: stats };
+  await Promise.all(Object.values(streams).map((st) => new Promise((r) => st.end(r))));
+  const summary = { mined_at: new Date().toISOString(), datasets, added: stats };
   fs.appendFileSync(path.join(out, 'stats.jsonl'), JSON.stringify(summary) + '\n');
   console.log(JSON.stringify(summary, null, 2));
 }

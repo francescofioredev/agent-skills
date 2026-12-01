@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Offline score for a trimmer: trim({tool_name, tool_input, output}) → {text | null} against trimmer.jsonl.
+// Offline score for a trimmer: trim({tool_name, tool_input, output, query}) → {text | null} against trimmer.jsonl (or --dataset).
 import fs from 'node:fs';
 import path from 'node:path';
 import { EVAL_DIR } from './mine.mjs';
@@ -45,8 +45,9 @@ export async function scoreTrim({ impl, rows, dir }) {
     const t0 = performance.now();
     let out;
     let error = null;
-    try { out = await impl.trim({ tool_name: row.tool_name, tool_input: row.input, output }); } catch (e) { error = String(e?.message || e); }
+    try { out = await impl.trim({ tool_name: row.tool_name, tool_input: row.input, output, query: row.last_assistant_text || '' }); } catch (e) { error = String(e?.message || e); }
     const ms = round(performance.now() - t0, 1);
+    if (!error && out?.error) error = String(out.error);
     const text = typeof out?.text === 'string' ? out.text : null;
     const referenced = row.referenced_lines?.length || 0;
     results.push({ id: row.id, workspace: row.workspace, chars: output.length, chars_after: text == null ? output.length : text.length,
@@ -56,18 +57,18 @@ export async function scoreTrim({ impl, rows, dir }) {
 }
 
 async function main(argv) {
-  const a = args(argv, { impl: null, limit: null, data: EVAL_DIR, workspace: null });
-  if (!a.impl) { console.error('usage: score-trim.mjs --impl <module> [--limit N] [--workspace <name>] [--data <eval dir>]'); process.exit(2); }
+  const a = args(argv, { impl: null, limit: null, data: EVAL_DIR, workspace: null, dataset: 'trimmer.jsonl' });
+  if (!a.impl) { console.error('usage: score-trim.mjs --impl <module> [--limit N] [--workspace <name>] [--data <eval dir>] [--dataset <file>]'); process.exit(2); }
   const impl = await loadImpl(a.impl);
   if (typeof impl.trim !== 'function') { console.error(`${a.impl} does not export trim()`); process.exit(2); }
-  let rows = readJsonl(path.join(a.data, 'trimmer.jsonl'));
+  let rows = readJsonl(path.join(a.data, a.dataset));
   if (a.workspace) rows = rows.filter((r) => r.workspace === a.workspace);
   rows = sample(rows, Number(a.limit) || 0);
   const start = new Date();
   const results = await scoreTrim({ impl, rows, dir: a.data });
   const calls = callsBetween(dataDir(), start, new Date());
   const usd = calls.reduce((s, c) => s + (Number(c.usd) || 0), 0) || results.reduce((s, r) => s + r.usd, 0);
-  const report = { impl: path.basename(a.impl), ...scoreRows(results), usd: round(usd, 6), usd_per_100: round((usd / Math.max(1, results.length)) * 100, 6), provider_calls: calls.length };
+  const report = { impl: path.basename(a.impl), dataset: a.dataset, ...scoreRows(results), usd: round(usd, 6), usd_per_100: round((usd / Math.max(1, results.length)) * 100, 6), provider_calls: calls.length };
   report.run_file = writeRun(a.data, 'trim', report, results);
   console.log(JSON.stringify(report, null, 2));
 }

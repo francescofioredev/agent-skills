@@ -8,14 +8,15 @@ const NOISE = ['[SYSTEM NOTIFICATION', '<task-notification', '<system-reminder',
 
 export const slug = (cwd) => cwd.replace(/[^A-Za-z0-9]/g, '-');
 
-export function projectRoots() {
-  const roots = [path.join(os.homedir(), '.claude', 'projects')];
-  const acc = path.join(os.homedir(), '.claude-accounts');
-  if (fs.existsSync(acc)) for (const a of fs.readdirSync(acc)) roots.push(path.join(acc, a, 'projects'));
+export const defaultRoot = (env = process.env) => path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
+
+// Only the standard location, unless roots are given (--projects-root).
+export function projectRoots(given = [], env = process.env) {
+  const roots = given.length ? given.map((r) => path.resolve(r)) : [defaultRoot(env)];
   return roots.filter((r) => fs.existsSync(r));
 }
 
-// One entry per real file across accounts, deduped by realpath.
+// One entry per real file across roots, deduped by realpath.
 export function listTranscripts(workspaces, roots = projectRoots()) {
   const seen = new Set();
   const out = [];
