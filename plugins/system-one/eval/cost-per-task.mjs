@@ -12,7 +12,7 @@ export const CORRECTION_THRESHOLD = 0.6;
 export const MIN_TASKS_PER_ARM = 100;
 const MAX_CHARS = 2000;
 
-// Wave 03 classifier, reworded from orchestrator → worker to user → Claude.
+// Classifier question, reworded from orchestrator → worker to user → Claude.
 export const QUESTIONS = {
   correction: {
     type: 'noul',

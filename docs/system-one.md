@@ -1,6 +1,6 @@
 # system-one
 
-A Claude Code plugin that puts small typed models next to Claude: Jev (TypeSafe) and the Cloudflare Workers AI models Clairic and Clef. It ships MCP tools Claude can call, and hooks that route prompts, trim tool output, check stops and help compaction. Every hook starts in shadow: it computes what it would do, logs it, and changes nothing.
+A Claude Code plugin that puts small typed models next to Claude: Jev (TypeSafe) and the Cloudflare Workers AI models Clairic and Clef. It ships MCP tools Claude can call, and hooks that route prompts, trim tool output, check stops and help compaction. Every hook is off until you switch it on; in shadow it computes what it would do, logs it, and changes nothing.
 
 ## Install
 
@@ -11,10 +11,17 @@ A Claude Code plugin that puts small typed models next to Claude: Jev (TypeSafe)
 
 It needs Node 22 and nothing else; there is no `npm install`.
 
-Credentials are read at call time and never logged:
+Claude Code asks for the plugin options at install; change them later with `/plugin` or `claude plugin configure system-one@francesco-skills`. Every option can be left empty.
 
-- Jev: `TYPESAFE_API_KEY`, or the key alone in `~/.config/typesafe/api_key`.
-- Clairic and Clef: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, or the same two lines in `~/.config/cloudflare/workers-ai.env`.
+| Option | What it sets | Env fallback |
+|---|---|---|
+| `typesafe_api_key` | Jev key (stored as a secret) | `TYPESAFE_API_KEY` |
+| `cloudflare_account_id`, `cloudflare_api_token` | Clairic and Clef (the token is stored as a secret) | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
+| `router`, `trim`, `screen`, `stop`, `compact` | Each hook's mode; `default` defers to `config.json`, then `off` | `SYSTEM_ONE_<FEATURE>` (wins over the option) |
+| `daily_usd` | Daily spend cap for hook calls, default 1 | `SYSTEM_ONE_DAILY_USD` (wins over the option) |
+| `usage_log` | Where the usage recorder writes | `SYSTEM_ONE_USAGE_LOG` (wins over the option) |
+
+Credentials are read at call time and never logged. An empty option falls back to its env variable; nothing else is read.
 
 A missing credential makes that provider return a clear error (`clef credentials: cloudflare credentials missing: …`); hooks then do nothing and Claude carries on.
 
@@ -32,7 +39,7 @@ The MCP server `system-one` exposes seven tools. The skill `system-one-tools` te
 | `extract` | clairic-flash, then clairic | Typed fields from text, PDFs or images. Plain scalar fields go as one object; each field reports `value`, `p_null` and `confidence`. Falls back to `clairic` on an error, a truncated answer or confidence below 0.5. |
 | `verify_quote` | Jev | An exact match after normalising whitespace, quotes and dashes, in code. Otherwise Jev reads the closest section: `verified`, `contradicted` or `unsupported`. |
 | `compare_screens` | Clef | A reference and a built screenshot: an overall match level plus, per aspect (layout, spacing, type, colour, missing content, extra content), whether they differ. |
-| `forecast` | Clairic and code | Rate-limit usage at reset for `five_hour` or `seven_day`, from `~/.claude/usage/rate-limits.jsonl`: the Clairic forecast beside the code baseline (burn rate, or last week's curve). |
+| `forecast` | Clairic and code | Rate-limit usage at reset for `five_hour` or `seven_day`, from the [usage recorder](#usage-recorder) log: the Clairic forecast beside the code baseline (burn rate, or last week's curve). |
 
 Without Cloudflare credentials, `extract`, `judge` on images, `compare_screens` and the Clairic half of `forecast` return an error saying `Cloudflare credentials missing`; `forecast` still includes the baseline.
 
@@ -100,20 +107,23 @@ Each hook feature has a mode: `off`, `shadow`, `ab` or `live`. The features are 
 
 | Mode | What it does |
 |---|---|
-| `off` | The hook exits at once. Nothing is called or logged. |
-| `shadow` | Default. The work runs in a detached process after the hook has returned, and the result goes to `<data>/shadow/<feature>.jsonl`. Claude sees nothing. |
+| `off` | Default. The hook exits at once. Nothing is called or logged. |
+| `shadow` | The work runs in a detached process after the hook has returned, and the result goes to `<data>/shadow/<feature>.jsonl`. Claude sees nothing. |
 | `ab` | Live for about half the sessions, shadow for the rest. The split is fixed per session: live when the first byte of `sha256(sessionId + feature)` is even. |
 | `live` | The hook's output reaches Claude. Every run is still logged, with `applied: true` when it changed something. |
 
 The mode comes from the first of:
 
 1. the environment, `SYSTEM_ONE_<FEATURE>=live` (for example `SYSTEM_ONE_ROUTER=ab`);
-2. `<data>/config.json`, `{"modes": {"router": "live"}}`;
-3. `shadow`.
+2. the plugin option of the same name, unless it is `default`;
+3. `<data>/config.json`, `{"modes": {"router": "live"}}`;
+4. `off`.
+
+To try every hook in shadow, set the five options to `shadow`, or write `{"modes": {"router": "shadow", "trim": "shadow", "screen": "shadow", "stop": "shadow", "compact": "shadow"}}` to `<data>/config.json`.
 
 Hooks fail open. An error, a timeout, a provider failure or a budget stop prints nothing, exits 0 and logs the reason.
 
-Spend: every provider call writes a line with its cost to `<data>/calls-<UTC date>.jsonl`. Hook calls stop for the rest of the UTC day once they reach `SYSTEM_ONE_DAILY_USD` (default `1.00`); the line then reads `error: "budget"`. MCP tools are logged but not capped, since Claude calls them on purpose. The cap is per data dir, so each account (`CLAUDE_PLUGIN_DATA`) has its own.
+Spend: every provider call writes a line with its cost to `<data>/calls-<UTC date>.jsonl`. Hook calls stop for the rest of the UTC day once they reach `SYSTEM_ONE_DAILY_USD`, else the `daily_usd` option (default `1.00`); the line then reads `error: "budget"`. MCP tools are logged but not capped, since Claude calls them on purpose. The cap is per data dir, so each account (`CLAUDE_PLUGIN_DATA`) has its own.
 
 ## Measuring
 
@@ -132,7 +142,36 @@ The scripts live in `plugins/system-one/eval/` and run with Node 22. Datasets an
 
 A task is one real prompt and everything until the next one, subagent cost included. It succeeded unless the next prompt is a correction (Jev `correction` above 0.6); the last task of a session has no verdict. Prompts are redacted of keys and tokens before Jev sees them.
 
-The status line appends a row each time a rate-limit percentage changes to `~/.claude/usage/rate-limits.jsonl`, which the forecast backtest reads.
+## Usage recorder
+
+`forecast` and `backtest-forecast.mjs` read rate-limit readings from a JSONL log, one row per change: `{ts, account, window, used_percentage, resets_at}`, where `window` is `five_hour` or `seven_day`, `ts` is Unix seconds and `account` is the basename of `CLAUDE_CONFIG_DIR` (else `default`). A row is written only when the percentage or the reset time of that account and window changed. The log is `SYSTEM_ONE_USAGE_LOG`, else the `usage_log` option, else `~/.claude/system-one/usage.jsonl`.
+
+Claude Code hands these readings only to the status line, so the plugin cannot record them by itself. `plugins/system-one/scripts/statusline-usage.mjs` is a self-contained Node script that does: copy it anywhere and pipe the status-line JSON into it from your status-line command, for example
+
+```sh
+#!/bin/sh
+input=$(cat)
+printf '%s' "$input" | node /path/to/statusline-usage.mjs
+printf '%s' "$input" | <your status line command>
+```
+
+It prints nothing and ignores bad input. A status line written in Node can instead call `appendSample` from `lib/usage.mjs` once per window.
+
+## Data sent
+
+Hooks and tools send text to TypeSafe (Jev) and Cloudflare Workers AI (Clairic, Clef) only when their credentials are set and the feature is not `off`. Every request passes through `lib/redact.mjs` first, which replaces private keys, bearer and basic auth values, common API key formats, and `KEY=`/`TOKEN=`/`SECRET=`/`PASSWORD=` style assignments with `[REDACTED]`.
+
+| Feature | Provider | What leaves the machine |
+|---|---|---|
+| `router` | Jev | The prompt and the roster: skill and MCP server names and descriptions. |
+| `trim`, `screen` | Jev | The tool output being checked. Outputs of inputs that name a secret source are skipped. |
+| `stop` | Jev | The last turn's outcome claims and its tool calls. |
+| `compact` | Jev | The listed todos, edited files, failed commands and recent requests. |
+| `find_in`, `judge`, `rerank`, `verify_quote` | Jev | The text, file content or candidates Claude passes. |
+| `extract`, `judge` on images, `compare_screens` | Clairic, Clef | The text, PDF or images Claude passes. |
+| `forecast` | Clairic | The rate-limit percentages of the current window. |
+
+The key and the token go only in the `Authorization` header of their own provider; the Cloudflare account id is part of its API URL. Nothing is sent anywhere else, and the logs under `<data>` stay local.
 
 ## Going live
 
