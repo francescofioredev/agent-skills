@@ -1,31 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { run } from '../../lib/providers/clairic.mjs';
 import { burnRate, currentWindow, seasonalNaive } from '../../lib/forecast-baseline.mjs';
+import { readSamples, usageLogPath } from '../../lib/usage.mjs';
 import { fail, providerError, round } from './_shared/io.mjs';
 
 const WINDOW_S = { five_hour: 5 * 3600, seven_day: 7 * 86400 };
 const STEP_S = { five_hour: 600, seven_day: 4 * 3600 };
 const sec = (ts) => (typeof ts === 'number' ? ts : Math.floor(Date.parse(ts) / 1000));
 const iso = (s) => (s == null ? null : new Date(s * 1000).toISOString());
-
-function readSamples(path) {
-  let raw;
-  try {
-    raw = readFileSync(path, 'utf8');
-  } catch {
-    return null;
-  }
-  const rows = [];
-  for (const line of raw.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      rows.push(JSON.parse(line));
-    } catch {}
-  }
-  return rows;
-}
 
 // Step-filled readings from the window start to now, as the measure backtest builds them.
 export function grid(rows, window, resetsAt, now) {
@@ -60,7 +41,7 @@ export default {
     type: 'object',
     properties: {
       window: { type: 'string', enum: ['five_hour', 'seven_day'], description: 'Rate-limit window (default five_hour).' },
-      samples_path: { type: 'string', description: 'JSONL of {ts, window, used_percentage, resets_at} rows (default ~/.claude/usage/rate-limits.jsonl).' },
+      samples_path: { type: 'string', description: 'JSONL of {ts, window, used_percentage, resets_at} rows (default: the usage recorder log).' },
       samples: { type: 'array', items: { type: 'object' }, description: 'Rows instead of a file.' },
       account: { type: 'string', description: 'Only rows of this account (default: the latest row\'s account).' },
       now: { type: 'number', description: 'Unix seconds to forecast from (default now).' },
@@ -72,7 +53,7 @@ export default {
     const now = Number.isFinite(args.now) ? Math.floor(args.now) : Math.floor(Date.now() / 1000);
     let samples = args.samples;
     if (!Array.isArray(samples)) {
-      const p = args.samples_path || join(homedir(), '.claude', 'usage', 'rate-limits.jsonl');
+      const p = args.samples_path || usageLogPath();
       samples = readSamples(p);
       if (!samples) return fail(`no samples file: ${p}`);
     }

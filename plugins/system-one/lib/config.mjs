@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -31,13 +31,24 @@ function readJson(path) {
   }
 }
 
+// Fresh installs run no hook until the user turns it on.
+export const DEFAULT_MODE = 'off';
+
+// A userConfig value; Claude Code passes unset options as '' (and the mode picker as 'default').
+export function option(key) {
+  const v = process.env[`CLAUDE_PLUGIN_OPTION_${key.toUpperCase()}`]?.trim();
+  return v && v !== 'default' ? v : undefined;
+}
+
 export function mode(feature) {
   const env = process.env[`SYSTEM_ONE_${String(feature).toUpperCase()}`];
   if (MODES.includes(env)) return env;
+  const opt = option(String(feature));
+  if (MODES.includes(opt)) return opt;
   const file = readJson(join(dataDir(), 'config.json'));
   const fromFile = file?.modes?.[feature];
   if (MODES.includes(fromFile)) return fromFile;
-  return 'shadow';
+  return DEFAULT_MODE;
 }
 
 // MCP servers whose output screen checks; WebFetch is always screened.
@@ -60,50 +71,25 @@ export function isLive(feature, sessionId) {
   return false;
 }
 
-function readEnvFile(path) {
-  const out = {};
-  if (!existsSync(path)) return out;
-  let text;
-  try {
-    text = readFileSync(path, 'utf8');
-  } catch {
-    return out;
-  }
-  for (const line of text.split('\n')) {
-    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (m) out[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
-  }
-  return out;
-}
-
 export function credentials(provider) {
   if (provider === 'typesafe') {
-    let key = process.env.TYPESAFE_API_KEY?.trim();
+    const key = option('typesafe_api_key') || process.env.TYPESAFE_API_KEY?.trim();
     if (!key) {
-      try {
-        key = readFileSync(join(homedir(), '.config', 'typesafe', 'api_key'), 'utf8').trim();
-      } catch {
-        key = '';
-      }
-    }
-    if (!key) {
-      return { ok: false, error: 'typesafe credentials missing: set TYPESAFE_API_KEY or ~/.config/typesafe/api_key' };
+      return {
+        ok: false,
+        error: 'typesafe credentials missing: set the typesafe_api_key plugin option or TYPESAFE_API_KEY',
+      };
     }
     return { ok: true, key };
   }
   if (provider === 'cloudflare') {
-    let accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
-    let token = process.env.CLOUDFLARE_API_TOKEN?.trim();
-    if (!accountId || !token) {
-      const file = readEnvFile(join(homedir(), '.config', 'cloudflare', 'workers-ai.env'));
-      accountId ||= file.CLOUDFLARE_ACCOUNT_ID?.trim();
-      token ||= file.CLOUDFLARE_API_TOKEN?.trim();
-    }
+    const accountId = option('cloudflare_account_id') || process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+    const token = option('cloudflare_api_token') || process.env.CLOUDFLARE_API_TOKEN?.trim();
     if (!accountId || !token) {
       return {
         ok: false,
         error:
-          'cloudflare credentials missing: set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN or ~/.config/cloudflare/workers-ai.env',
+          'cloudflare credentials missing: set the cloudflare_account_id and cloudflare_api_token plugin options or CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN',
       };
     }
     return { ok: true, accountId, token };
@@ -112,7 +98,8 @@ export function credentials(provider) {
 }
 
 export function limits() {
-  const n = Number(process.env.SYSTEM_ONE_DAILY_USD ?? 1.0);
+  const raw = process.env.SYSTEM_ONE_DAILY_USD ?? option('daily_usd') ?? 1.0;
+  const n = Number(raw);
   return { dailyUsd: Number.isFinite(n) ? n : 1.0 };
 }
 

@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // Backtest time-to-limit forecasts on closed rate-limit windows: burn rate, seasonal naive and Clairic forecast.
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { burnRate, seasonalNaive } from '../lib/forecast-baseline.mjs';
+import { usageLogPath } from '../lib/usage.mjs';
 import { args, isMain, loadImpl, readJsonl, round, share } from './lib/util.mjs';
 
 export const WINDOW_S = { five_hour: 5 * 3600, seven_day: 7 * 86400 };
@@ -134,7 +133,7 @@ export async function backtest(samples, { now = Math.floor(Date.now() / 1000), c
 }
 
 async function main(argv) {
-  const a = args(argv, { samples: path.join(os.homedir(), '.claude', 'usage', 'rate-limits.jsonl'), clairic: null, now: null, model: null });
+  const a = args(argv, { samples: usageLogPath(), clairic: null, now: null, model: null });
   // A .json file is a fixture: {now, samples, forecasts}.
   const fixture = a.samples.endsWith('.json') ? JSON.parse(fs.readFileSync(a.samples, 'utf8')) : null;
   const samples = fixture ? fixture.samples : readJsonl(a.samples);

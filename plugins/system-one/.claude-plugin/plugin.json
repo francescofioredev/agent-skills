@@ -1,9 +1,76 @@
 {
   "name": "system-one",
   "version": "0.1.1",
-  "description": "System One models (Jev, Clairic, Clef) as MCP tools and shadow-mode hooks for Claude Code.",
+  "description": "System One models (Jev, Clairic, Clef) as MCP tools and opt-in hooks for Claude Code.",
   "author": {
     "name": "Francesco Fiore"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "userConfig": {
+    "typesafe_api_key": {
+      "type": "string",
+      "title": "TypeSafe API key",
+      "description": "Key for Jev. Leave empty to use the TYPESAFE_API_KEY environment variable.",
+      "sensitive": true
+    },
+    "cloudflare_account_id": {
+      "type": "string",
+      "title": "Cloudflare account ID",
+      "description": "Account for Clairic and Clef on Workers AI. Leave empty to use CLOUDFLARE_ACCOUNT_ID.",
+      "sensitive": true
+    },
+    "cloudflare_api_token": {
+      "type": "string",
+      "title": "Cloudflare API token",
+      "description": "Workers AI token. Leave empty to use CLOUDFLARE_API_TOKEN.",
+      "sensitive": true
+    },
+    "router": {
+      "type": "string",
+      "title": "Router hook mode",
+      "description": "off, shadow (log only), ab (half the sessions) or live. default defers to config.json, then off.",
+      "options": ["default", "off", "shadow", "ab", "live"],
+      "default": "default"
+    },
+    "trim": {
+      "type": "string",
+      "title": "Trim hook mode",
+      "description": "off, shadow (log only), ab (half the sessions) or live. default defers to config.json, then off.",
+      "options": ["default", "off", "shadow", "ab", "live"],
+      "default": "default"
+    },
+    "screen": {
+      "type": "string",
+      "title": "Screen hook mode",
+      "description": "off, shadow (log only), ab (half the sessions) or live. default defers to config.json, then off.",
+      "options": ["default", "off", "shadow", "ab", "live"],
+      "default": "default"
+    },
+    "stop": {
+      "type": "string",
+      "title": "Stop hook mode",
+      "description": "off, shadow (log only), ab (half the sessions) or live. default defers to config.json, then off.",
+      "options": ["default", "off", "shadow", "ab", "live"],
+      "default": "default"
+    },
+    "compact": {
+      "type": "string",
+      "title": "Compact hook mode",
+      "description": "off, shadow (log only), ab (half the sessions) or live. default defers to config.json, then off.",
+      "options": ["default", "off", "shadow", "ab", "live"],
+      "default": "default"
+    },
+    "daily_usd": {
+      "type": "number",
+      "title": "Daily hook spend cap (USD)",
+      "description": "Hooks stop calling models for the rest of the UTC day once they have spent this much.",
+      "default": 1,
+      "min": 0
+    },
+    "usage_log": {
+      "type": "string",
+      "title": "Usage log path",
+      "description": "JSONL file of rate-limit samples that forecast reads. Leave empty for ~/.claude/system-one/usage.jsonl."
+    }
+  }
 }
