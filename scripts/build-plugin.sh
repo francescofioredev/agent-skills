@@ -13,7 +13,8 @@ command -v node >/dev/null || { echo "node 18+ is missing: install it from nodej
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/plugin/.claude-plugin" "$stage/plugin/skills"
 cp -R skills/brand-identity "$stage/plugin/skills/brand-identity"
-find "$stage" -name .DS_Store -delete
+find "$stage" \( -name .DS_Store -o -name '*.pyc' \) -delete
+find "$stage" -name __pycache__ -type d -prune -exec rm -rf {} +
 
 if [ "$short" = 1 ]; then
   node -e '
@@ -27,7 +28,7 @@ if [ "$short" = 1 ]; then
   echo "short description: $len chars"
 fi
 
-ver=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(".claude-plugin/marketplace.json","utf8")).plugins[0].version)')
+ver=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(".claude-plugin/marketplace.json","utf8")).plugins.find((p)=>p.name==="brand-studio").version)')
 cat > "$stage/plugin/.claude-plugin/plugin.json" <<JSON
 {
   "name": "brand-studio",

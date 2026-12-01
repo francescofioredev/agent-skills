@@ -71,7 +71,7 @@ Each sheet gives the touchpoints that matter, the hardest tests, the category co
 - **Codes:** seaside clichés (anchors, waves, shells, rope), handwritten scripts, terracotta and olive. A shell or a wave is allowed only when `decisions.md` traces it to a real fact, such as the name, the place or an existing recognised asset.
 - **Mockups:** `whatsapp web-mobile key-card door-plate menu social business-card`.
 
-### Masseria / agriturismo
+### Farm stay / agriturismo
 - **Touchpoints:** product labels (oil, wine, preserves, honey), road signage seen from a moving car, menus, a wedding and event kit (invitations, place cards), a site with booking and shop, uniforms, stamps on wooden crates.
 - **Hardest tests:** road-sign legibility at distance, and the brand burned or stamped on wood (one colour, coarse).
 - **Codes:** olive branches, wheat ears, cursive scripts, sepia, coats of arms.
