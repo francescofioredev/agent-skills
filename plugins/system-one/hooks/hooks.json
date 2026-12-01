@@ -7,6 +7,14 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__claude-in-chrome__computer|mcp__claude-in-chrome__browser_batch",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/browse.mjs\"", "timeout": 5 }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Bash|WebFetch|mcp__.*",

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const FEATURES = ['router', 'trim', 'screen', 'stop', 'compact'];
+export const FEATURES = ['router', 'trim', 'screen', 'stop', 'compact', 'browse', 'look'];
 export const MODES = ['off', 'shadow', 'live', 'ab'];
 
 const PRICES_PER_M = {
