@@ -68,7 +68,7 @@ Top-1, top-3 and wrong load are over the 106 covered prompts; needless load is o
 
 <!-- guards -->
 
-Four guards, each with its own switch (`trim`, `screen`, `stop`, `compact`), all off by default. Code decides the skips and builds every output; Jev only answers questions. On any error or timeout a guard prints nothing and exits 0. Thresholds live in `lib/questions/guards.mjs`.
+Five guards, each with its own switch (`trim`, `screen`, `stop`, `compact`, `browse`), all off by default. Code decides the skips and builds every output; Jev only answers questions, and `browse` asks none. On any error or timeout a guard prints nothing and exits 0. Thresholds live in `lib/questions/guards.mjs`.
 
 **trim** (PostToolUse, Bash and `mcp__*`). It runs on successful output over 8000 chars, and skips images, inputs that name a secret source, and narrowing commands (`head`, `tail`, `grep`, `rg`, `wc` in any pipe segment). `selectLines` picks the lines relevant to the command and to Claude's last message. Live, the output becomes the first 5 lines, the last 10, and each picked range with 2 lines of context, ending with `[full output: <path>, N lines; kept lines a–b, …]`. It passes through when selection is unsettled, finds nothing, or saves under 30%. The would fields are `lines_total`, `lines_kept`, `chars_before`, `chars_after`, `saving` and `p_found`, or `skip`.
 
@@ -77,6 +77,8 @@ Four guards, each with its own switch (`trim`, `screen`, `stop`, `compact`), all
 **stop** (Stop). It reads the last turn from the transcript and picks outcome claims, such as "tests pass" or "the build is green". Jev checks each claim against the turn's tool calls. It blocks when the risk is at least 0.2 and some claim scores below 0.3. The reason names those claims. It never blocks when `stop_hook_active` is set, or right after a block of its own. Its state is kept in `<data>/stop/<session>.json`. The would fields are `claims`, `paragraphs`, `answerable`, `declines`, `supported`, `risk`, `min_claim` and `unsupported`, or `skip` (`stop_hook_active`, `blocked_last_time`, `short`, `no_evidence` or `no_claims`).
 
 **compact** (PreCompact, then SessionStart `compact`). Code lists open todos, edited files, failed commands and recent requests. Jev keeps the items with P(still needed) of at least 0.3, and keeps all of them if it fails. The hook prints the summary instructions plus the note, at most 10,000 chars, and saves the note to `<data>/compact/<session>.json`. After compaction it re-injects the note as `additionalContext` if the note is under 6 hours old. The would fields are `todos`, `candidates`, `kept`, `note_chars` and `jev_error`.
+
+**browse** (PreToolUse on the Chrome `computer` and `browser_batch` tools). Each `screenshot` or `zoom` action with no `scale`, alone or inside a batch, gets `scale` from the `browse_scale` option (default 0.5, clamped to 0.25–1); half scale costs about a quarter of the image tokens, and click coordinates stay in the full-resolution frame. A scale Claude set is left alone. Live, it returns `updatedInput` with no permission decision. In auto mode it changes nothing and logs `skip: "auto_mode"`, because a hook that edits the input after the classifier reviewed it can get the call denied, and a retried call drops the edit. It calls no model and costs nothing. The would fields are `action` and `rewritten`. The [browser-lean](browser-lean.md) skill asks Claude to pass the scale itself, which works in every mode.
 
 Full outputs are saved to `<data>/outputs/<sha16>.txt` before any rewrite. Shadow lines go to `<data>/shadow/<feature>.jsonl`. Tests replay fixtures from `plugins/system-one/test/fixtures/guards/`; rebuild them with `node plugins/system-one/test/guards/make-fixtures.mjs`.
 
@@ -116,7 +118,7 @@ On all tools, 4 of the 5 false drops came from one documentation MCP server (4 o
 
 ## Switches and spend
 
-Each hook feature has a mode: `off`, `shadow`, `ab` or `live`. The features are `router`, `trim`, `screen`, `stop` and `compact`.
+Each hook feature has a mode: `off`, `shadow`, `ab` or `live`. The features are `router`, `trim`, `screen`, `stop`, `compact` and `browse`. `look` has a switch reserved for a later hook and does nothing yet.
 
 | Mode | What it does |
 |---|---|
@@ -132,7 +134,7 @@ The mode comes from the first of:
 3. `<data>/config.json`, `{"modes": {"router": "live"}}`;
 4. `off`.
 
-To try every hook in shadow, set the five options to `shadow`, or write `{"modes": {"router": "shadow", "trim": "shadow", "screen": "shadow", "stop": "shadow", "compact": "shadow"}}` to `<data>/config.json`.
+To try every hook in shadow, set the six options to `shadow`, or write `{"modes": {"router": "shadow", "trim": "shadow", "screen": "shadow", "stop": "shadow", "compact": "shadow", "browse": "shadow"}}` to `<data>/config.json`.
 
 Hooks fail open. An error, a timeout, a provider failure or a budget stop prints nothing, exits 0 and logs the reason.
 

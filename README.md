@@ -48,6 +48,7 @@ Without `-g` the skill goes into the current project. Without `-a claude-code` t
 | [md-to-dashboard](docs/md-to-dashboard.md) | Turns a Markdown or Excel file into a section of a static dark-theme dashboard: KPI strip, Chart.js charts, sources, Cmd+K search. No build step. | Python 3.8+ (+ `openpyxl` for .xlsx); a browser |
 | [mcp-app-kickstart](docs/mcp-app-kickstart.md) | Takes a rough idea for an MCP App to a running project: at most 3 questions, scaffold with `create-mcp-use-app`, a PRD with three additive build steps, widget design direction. | Node 22+, npm, network; companion skills `mcp-apps-builder` and `ui-ux-pro-max` (install commands in the doc) |
 | [disk-cleanup](docs/disk-cleanup.md) | Weekly disk check for a developer Mac: caches, closed Claude Code scratchpads, growth since last week. Proposes, then deletes only what you pick. Has an unattended mode for scheduled runs. | macOS, bash; optional tools per hotspot |
+| [browser-lean](docs/browser-lean.md) | Makes Claude drive Chrome by reading the page: accessibility tree and page text first, clicks and form fills by element reference, batched steps, screenshots only for visuals and at half scale. | Claude Code with Claude in Chrome |
 | [orchestrate](docs/orchestrate.md) | Runs multi-part work as an orchestrator over parallel subagent lanes: role agents, a git-backed state repo for claims and numbers, tiered questions, and a `lean` or `full` profile so review cost matches the stakes. | Claude Code, Python 3, git; a state repo made with `fleet init`; `gh` for PRs; Linear optional |
 
 ## Plugins
@@ -72,6 +73,7 @@ Without `-g` the skill goes into the current project. Without `-a claude-code` t
 | Work with two or more independent parts you want run in parallel | orchestrate |
 | Data in Markdown or Excel that should become a shareable page | md-to-dashboard |
 | A rough idea for an MCP App, nothing built yet | mcp-app-kickstart |
+| Driving a web page in Chrome: forms, flows, checking what a page shows | browser-lean |
 | Reviewing an agentic architecture design | agentic-infra |
 | One instruction source for several coding agents | coding-agent-sync |
 

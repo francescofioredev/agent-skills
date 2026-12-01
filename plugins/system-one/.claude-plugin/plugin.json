@@ -60,6 +60,28 @@
       "options": ["default", "off", "shadow", "ab", "live"],
       "default": "default"
     },
+    "browse": {
+      "type": "string",
+      "title": "Browse hook mode",
+      "description": "Scales down Chrome screenshots that set no scale. off, shadow (log only), ab (half the sessions) or live. default defers to config.json, then off.",
+      "options": ["default", "off", "shadow", "ab", "live"],
+      "default": "default"
+    },
+    "browse_scale": {
+      "type": "number",
+      "title": "Browse screenshot scale",
+      "description": "Scale the browse hook gives a Chrome screenshot or zoom that sets none. 0.5 costs about a quarter of the image tokens.",
+      "default": 0.5,
+      "min": 0.25,
+      "max": 1
+    },
+    "look": {
+      "type": "string",
+      "title": "Look hook mode",
+      "description": "off, shadow (log only), ab (half the sessions) or live. default defers to config.json, then off.",
+      "options": ["default", "off", "shadow", "ab", "live"],
+      "default": "default"
+    },
     "daily_usd": {
       "type": "number",
       "title": "Daily hook spend cap (USD)",
