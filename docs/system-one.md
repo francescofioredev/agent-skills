@@ -2,9 +2,9 @@
 
 A Claude Code plugin that puts small typed models next to Claude: Jev (TypeSafe) and the Cloudflare Workers AI models Clairic and Clef. It ships MCP tools Claude can call, and hooks that route prompts, trim tool output, check stops and help compaction. Every hook is off until you switch it on; in shadow it computes what it would do, logs it, and changes nothing.
 
-This page is the reference: how each part decides, what it was scored on, and how to measure it yourself. To install, get credentials, set options, see costs, switch hooks or uninstall, read the [plugin README](../plugins/system-one/README.md). Measured effect on real sessions is in [IMPACT.md](../plugins/system-one/IMPACT.md).
+This page is the reference: how each part decides, what it was scored on, and how to measure it yourself. To install, get credentials, set options, see costs, switch hooks or uninstall, read the [plugin README](../plugins/system-one/README.md). Measured effect on real sessions: coming.
 
-`<data>` below is the plugin data dir Claude Code gives the plugin, else `SYSTEM_ONE_DATA`, else `~/.local/share/system-one/data`.
+`<data>` below is the plugin data dir Claude Code gives the plugin, `<config dir>/plugins/data/system-one-<marketplace>` (created at install; `system-one-inline` under `--plugin-dir`), else `SYSTEM_ONE_DATA`, else `~/.local/share/system-one/data`.
 
 ## Tools
 
@@ -140,7 +140,7 @@ Spend: every provider call writes a line with its cost to `<data>/calls-<UTC dat
 
 <!-- measure -->
 
-The scripts live in `plugins/system-one/eval/` and run with Node 22. Datasets and run results stay on this machine, in `~/.local/share/system-one/eval/`; nothing mined from transcripts goes into the repo.
+The scripts live in `plugins/system-one/eval/`, or in `<config dir>/plugins/cache/<marketplace>/system-one/<version>/eval/` after a marketplace install, and run with Node 22. They read logs from `SYSTEM_ONE_DATA`, else `~/.local/share/system-one/data`; set it to the plugin's `<data>` to report on real logs. There is no `--help`: a script missing a required argument prints its usage and exits 2. Datasets and run results stay on this machine, in `~/.local/share/system-one/eval/`; nothing mined from transcripts goes into the repo.
 
 | Script | What it gives |
 |---|---|
@@ -160,7 +160,7 @@ A task is one real prompt and everything until the next one, subagent cost inclu
 
 `forecast` and `backtest-forecast.mjs` read rate-limit readings from a JSONL log, one row per change: `{ts, account, window, used_percentage, resets_at}`, where `window` is `five_hour` or `seven_day`, `ts` is Unix seconds and `account` is the basename of `CLAUDE_CONFIG_DIR` (else `default`). A row is written only when the percentage or the reset time of that account and window changed. The log is `SYSTEM_ONE_USAGE_LOG`, else the `usage_log` option, else `~/.claude/system-one/usage.jsonl`.
 
-Claude Code hands these readings only to the status line, so the plugin cannot record them by itself. `plugins/system-one/scripts/statusline-usage.mjs` is a self-contained Node script that does: copy it anywhere and pipe the status-line JSON into it from your status-line command, for example
+Claude Code hands these readings only to the status line, so the plugin cannot record them by itself. `plugins/system-one/scripts/statusline-usage.mjs` (after a marketplace install, `<config dir>/plugins/cache/<marketplace>/system-one/<version>/scripts/`) is a self-contained Node script that does: copy it anywhere and pipe the status-line JSON into it from your status-line command, for example
 
 ```sh
 #!/bin/sh

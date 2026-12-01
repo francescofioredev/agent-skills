@@ -28,6 +28,8 @@ claude plugin marketplace add francescofioredev/agent-skills
 claude plugin install system-one@francesco-skills
 ```
 
+Install prints `10 userConfig options not yet set`. That is expected: set the credentials next (see [Settings](#settings)), or pass them at install with `--config KEY=VALUE`, once per option.
+
 Restart Claude Code after installing. The MCP server starts and lists its tools even with no credentials; a tool then answers with an error saying which credential is missing.
 
 ## Credentials
@@ -60,8 +62,14 @@ Claude Code stores the plugin options for you. The three credentials are stored 
     | claude plugin configure system-one@francesco-skills --values-stdin
   ```
 
-  `claude plugin configure system-one@francesco-skills --json` prints every option and its current value.
-- **From the environment:** leave an option empty and the plugin reads the variable instead.
+  `claude plugin configure system-one@francesco-skills --json` prints every option and its current value. Secrets show as `""` there even when set; the `configured` list says which options have a value.
+- **From the environment:** leave an option empty and the plugin reads the variable instead. Export all three before starting Claude Code:
+
+  ```sh
+  export TYPESAFE_API_KEY=<key>
+  export CLOUDFLARE_ACCOUNT_ID=<id>
+  export CLOUDFLARE_API_TOKEN=<token>
+  ```
 
 | Option | What it sets | Environment variable |
 |---|---|---|
@@ -118,7 +126,7 @@ To opt out:
 
 ## Tools
 
-Claude decides when to call a tool. A bundled skill, `system-one-tools`, tells it when each one fits. You can also ask for one by name. An `unsettled` answer or an error always means "Claude checks it itself".
+Claude decides when to call a tool. A bundled skill, `system-one-tools`, tells it when each one fits. You can also ask for one by name, and naming it is the reliable way: without the name, Claude may grep or answer by itself instead. An `unsettled` answer or an error always means "Claude checks it itself".
 
 The answers below show the shape. The numbers in them are made up.
 
@@ -139,7 +147,7 @@ The answers below show the shape. The numbers in them are made up.
 > Use judge on CHANGELOG.md: does it mention a breaking change?
 
 ```json
-{ "kind": "noul", "model": "jev", "usd": 0.000025, "p_true": 0.88, "answer": true, "unsettled": false }
+{ "kind": "noul", "model": "jev-1.14.0", "usd": 0.000025, "p_true": 0.88, "answer": true, "unsettled": false }
 ```
 
 A `choice` answer carries `probabilities`, `confidence` and `answer`. A `score` answer adds `label` and `expected`.
@@ -165,17 +173,23 @@ A `choice` answer carries `probabilities`, `confidence` and `answer`. A `score` 
   "model": "clairic-flash", "usd": 0.0009 }
 ```
 
-A list field stops at 10 items unless you set `max_items`; `capped: true` means there were more.
+A list field stops at 10 items unless you set `max_items`; `capped: true` means there were more. Answers may carry extra fields, such as `batched`.
 
 **`verify_quote`** (TypeSafe). Checks that a quote appears in a source, and optionally that it supports a claim.
 
-> Verify that notes.md says "the migration ran on staging only".
+> Use verify_quote to check that notes.md says "The migration ran on staging only."
 
 ```json
 { "verdict": "verified", "method": "exact", "lines": [88, 88], "text": "The migration ran on staging only.", "usd": 0 }
 ```
 
-`verdict` is `verified`, `contradicted`, `unsupported` or `unsettled`. An exact match is checked in code and costs nothing.
+`verdict` is `verified`, `contradicted`, `unsupported` or `unsettled`. An exact match is checked in code and costs nothing. Exact means character for character and case-sensitive; only runs of whitespace, curly quotes and long dashes are evened out. Anything else, including a quote that differs only in case or a quote with a `claim`, goes to Jev:
+
+```json
+{ "verdict": "verified", "method": "jev", "relation": "supports", "confidence": 0.93,
+  "probabilities": { "supports": 0.93, "contradicts": 0.02, "says_nothing": 0.05 },
+  "lines": [85, 91], "exact_quote_found": false, "usd": 0.000017 }
+```
 
 **`compare_screens`** (Cloudflare). Compares a design screenshot with a screenshot of the built page, at the same viewport.
 
@@ -187,22 +201,22 @@ A list field stops at 10 items unless you set `max_items`; `capped: true` means 
   "differ": ["spacing"],
   "elements": [{ "name": "badge New", "present": false, "differs": null, "p": { "present": 0.08, "same": 0.4 } }],
   "missing": ["badge New"], "different": [], "unsure": [],
-  "model": "clef", "calls": 2, "usd": 0.0013 }
+  "model": "clef-flash", "calls": 2, "usd": 0.0013 }
 ```
 
 It is a first pass to point your own look, not a sign-off.
 
 **`forecast`** (Cloudflare, plus a code baseline). Forecasts your Claude rate-limit usage at the next reset. It needs readings from the [usage recorder](#usage-recorder).
 
-> Will I hit my five-hour limit before it resets?
+> Use forecast: will I hit my five-hour limit before it resets?
 
 ```json
 { "window": "five_hour", "now": "2026-03-02T14:00:00.000Z", "used_percentage": 62, "resets_at": "2026-03-02T16:00:00.000Z",
   "baseline": { "method": "burn", "pct_per_hour": 15.5, "eta": "2026-03-02T16:27:00.000Z", "hits_before_reset": false },
-  "clairic": { "at_reset": 91.5, "hits_before_reset": false, "eta": null, "steps": [64, 67], "step_minutes": 10, "model": "clairic", "usd": 0.0003 } }
+  "clairic": { "at_reset": 91.5, "hits_before_reset": false, "eta": null, "steps": [64, 67], "step_minutes": 10, "model": "clairic-flash", "usd": 0.0003 } }
 ```
 
-Without Cloudflare credentials it still returns `baseline`.
+Without Cloudflare credentials it still returns `baseline`. With only a few readings the forecast is flat.
 
 ## Hooks
 
@@ -229,7 +243,7 @@ The mode comes from the first of these that is set:
 
 1. the environment, such as `SYSTEM_ONE_TRIM=shadow`;
 2. the plugin option, unless it is `default`;
-3. `config.json` in the plugin's data folder, such as `{"modes": {"trim": "shadow"}}`;
+3. `config.json` in the plugin's [data folder](#logs), such as `{"modes": {"trim": "shadow"}}`, a file you write by hand;
 4. `off`.
 
 To try one hook in shadow, set its option:
@@ -254,7 +268,13 @@ To screen MCP servers as well as WebFetch, list them by name: `SYSTEM_ONE_SCREEN
 
 ## Logs
 
-Everything is written to the plugin's data folder. Claude Code keeps it at `plugins/data/` inside your Claude config folder (`~/.claude` unless you set `CLAUDE_CONFIG_DIR`), in a subfolder named after the plugin. It appears the first time a hook or tool runs. Outside Claude Code the folder is `SYSTEM_ONE_DATA`, else `~/.local/share/system-one/data`.
+Everything is written to the plugin's data folder. Claude Code creates it, empty, at install:
+
+```
+<config dir>/plugins/data/system-one-<marketplace>/
+```
+
+`<config dir>` is your Claude config folder (`~/.claude` unless you set `CLAUDE_CONFIG_DIR`), so after the install above the folder is `~/.claude/plugins/data/system-one-francesco-skills/`. A plugin loaded with `--plugin-dir` uses `system-one-inline` instead. Outside Claude Code the folder is `SYSTEM_ONE_DATA`, else `~/.local/share/system-one/data`.
 
 | File | What is in it |
 |---|---|
@@ -267,7 +287,7 @@ Everything is written to the plugin's data folder. Claude Code keeps it at `plug
 
 `forecast` needs readings of your rate-limit usage. Claude Code gives these only to the status line, so the plugin cannot record them by itself. `scripts/statusline-usage.mjs` does it: it reads the status-line JSON on stdin, appends a row when a reading changes, and prints nothing.
 
-1. Copy `statusline-usage.mjs` from this plugin to a stable place, such as `~/.claude/statusline-usage.mjs`.
+1. Copy `statusline-usage.mjs` to a stable place, such as `~/.claude/statusline-usage.mjs`. After a marketplace install it is at `<config dir>/plugins/cache/francesco-skills/system-one/<version>/scripts/statusline-usage.mjs`; that path changes with each update, so copy it rather than pointing at it.
 2. Wrap your status-line command in a small script:
 
    ```sh
@@ -280,6 +300,15 @@ Everything is written to the plugin's data folder. Claude Code keeps it at `plug
 3. Point `statusLine.command` in `~/.claude/settings.json` at that script.
 
 Rows go to `~/.claude/system-one/usage.jsonl`, or to `SYSTEM_ONE_USAGE_LOG` or the `usage_log` option. Each row is `{ts, account, window, used_percentage, resets_at}`, where `account` is the name of your `CLAUDE_CONFIG_DIR` folder, or `default`.
+
+The script reads only `rate_limits` from the status-line JSON. To test it by hand:
+
+```sh
+echo '{"rate_limits":{"five_hour":{"used_percentage":42.5,"resets_at":1796148000},"seven_day":{"used_percentage":13,"resets_at":1796428800}}}' \
+  | node ~/.claude/statusline-usage.mjs
+```
+
+`resets_at` is in Unix seconds. A repeated reading adds no row.
 
 ### Optional: record usage while Claude Code is closed
 
@@ -305,19 +334,20 @@ Run it every 10 minutes with cron or launchd. To stop, remove the schedule.
 
 ## Measuring (optional)
 
-The `eval/` folder has scripts that mine your own Claude Code transcripts into datasets and score each hook on them. You do not need them to use the plugin. Datasets stay on your machine, in `~/.local/share/system-one/eval/`. See [Measuring](../../docs/system-one.md#measuring).
+The `eval/` folder has scripts that mine your own Claude Code transcripts into datasets and score each hook on them. You do not need them to use the plugin. After a marketplace install they are in `<config dir>/plugins/cache/francesco-skills/system-one/<version>/eval/`. They read logs from `SYSTEM_ONE_DATA`, else `~/.local/share/system-one/data`; to report on the plugin's real logs, set `SYSTEM_ONE_DATA` to its [data folder](#logs). A script run without its arguments prints its usage. Datasets stay on your machine, in `~/.local/share/system-one/eval/`. See [Measuring](../../docs/system-one.md#measuring).
 
 ## Impact
 
-The measured effect of system-one on real sessions is in [IMPACT.md](IMPACT.md).
+Coming: the measured effect of system-one on real sessions will be published here.
 
 ## Troubleshooting
 
 - **A tool says `typesafe credentials missing` or `cloudflare credentials missing`.** Set the options (see [Settings](#settings)) or export the variables before starting Claude Code, then restart it.
-- **A hook does nothing.** Check its mode: `claude plugin configure system-one@francesco-skills --json`, then any `SYSTEM_ONE_<HOOK>` variable, then `config.json`. With the mode right, look for an `error` in `shadow/<hook>.jsonl`.
+- **A hook does nothing.** Check its mode: `claude plugin configure system-one@francesco-skills --json` (`inputs` for modes, `configured` for which secrets are set), then any `SYSTEM_ONE_<HOOK>` variable, then `config.json`. With the mode right, look for an `error` in `shadow/<hook>.jsonl`.
 - **Hooks stopped for the day.** `calls-<date>.jsonl` shows `"error":"budget"`. Raise `daily_usd`, or wait for the next UTC day.
 - **The tools do not show up.** Run `/mcp` and check that the `system-one` server is connected. Check that `node --version` prints 22 or later.
-- **`forecast` says `no samples file`.** Set up the [usage recorder](#usage-recorder) and let it record a few readings.
+- **Claude says no tool can do it, or greps instead.** Name the tool in your prompt: "Use forecast: …", "Use verify_quote to …".
+- **`forecast` says `no samples file: <path>`.** Set up the [usage recorder](#usage-recorder) and let it record a few readings.
 
 ## Uninstall
 
@@ -325,7 +355,7 @@ The measured effect of system-one on real sessions is in [IMPACT.md](IMPACT.md).
 claude plugin uninstall system-one@francesco-skills
 ```
 
-This deletes the plugin's data folder (logs, spend, saved outputs). Add `--keep-data` to keep it.
+Uninstalling from the last scope where the plugin is installed deletes its data folder (logs, spend, saved outputs) and its saved options, including the credentials Claude Code keeps in your system's secure credential store. Add `--keep-data` to keep the data folder; the options are deleted either way. See Claude Code's [plugin uninstall reference](https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall).
 
 Some files live outside the data folder, and uninstall leaves them:
 
