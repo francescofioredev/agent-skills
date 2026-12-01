@@ -4,7 +4,7 @@
 set -euo pipefail
 
 if [ $# -lt 2 ]; then echo "Usage: $0 <out.png> <mark.svg> [more.svg ...]" >&2; exit 2; fi
-command -v magick >/dev/null || { echo "ImageMagick 7 (magick) not found; brew install imagemagick" >&2; exit 2; }
+command -v magick >/dev/null || { echo "ImageMagick 7 (magick) not found; macOS: brew install imagemagick, Linux: install ImageMagick 7 (many distros ship 6, which has no magick)" >&2; exit 2; }
 
 out="$1"; shift
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT

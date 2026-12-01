@@ -5,9 +5,10 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+const CHROME_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 const run = promisify(execFile);
 const [kitFile, outDir] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -92,7 +93,8 @@ function placed(form, ink, W, H, bg, amount, fit) {
 // rasterizer
 const SKIP_CHROME = ['magick', 'none'].includes(process.env.RASTERIZER);
 const CHROME = SKIP_CHROME ? undefined : [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean).find((p) => existsSync(p));
+  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+  ...(process.env.PATH || '').split(delimiter).filter(Boolean).flatMap((d) => CHROME_NAMES.map((n) => join(d, n)))].filter(Boolean).find((p) => existsSync(p));
 let hasMagick = false;
 if (!CHROME && process.env.RASTERIZER !== 'none') {
   try { await run('magick', ['-version']); hasMagick = true; } catch {}

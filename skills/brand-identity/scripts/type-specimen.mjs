@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Type specimen board: the brand name and text lines in each candidate font, at each size, on light and dark.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, extname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+const CHROME_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 const USAGE = 'Usage: node type-specimen.mjs <out-dir> --text "<brand name>" --fonts "Family A,Family B" [--files a.ttf,b.otf] [--sizes 16,24,48,96,160] [--png]';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
@@ -197,7 +198,8 @@ header{height:${HEADER}px;display:flex;align-items:baseline;gap:16px;padding:20p
 
 function findChrome() {
   const candidates = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+    '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+    ...(process.env.PATH || '').split(delimiter).filter(Boolean).flatMap((d) => CHROME_NAMES.map((n) => join(d, n)))];
   return candidates.find(c => c && existsSync(c));
 }
 

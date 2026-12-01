@@ -3,9 +3,10 @@
 // Usage: node mockups.mjs <brand.json> <out-dir> [--only id,id,...] [--png] [--list]
 // brand.logo {lockup, mark, stacked?, wordmark?}: SVG paths, loaded into brand._logos[kind] = {svg, ratio}; narrow mockups use stacked.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { dirname, resolve, join } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+const CHROME_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 const TILE_W = 620, STAGE_H = 420, GAP = 20, PAD = 30, HEADER = 80, CAPTION = 40;
 
@@ -220,7 +221,8 @@ const CAPTIONS = {
 
 function findChrome() {
   const candidates = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+    '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+    ...(process.env.PATH || '').split(delimiter).filter(Boolean).flatMap((d) => CHROME_NAMES.map((n) => join(d, n)))];
   return candidates.find((p) => p && existsSync(p));
 }
 
