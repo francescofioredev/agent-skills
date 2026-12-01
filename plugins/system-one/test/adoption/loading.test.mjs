@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import extract, { MAX_MEDIA } from '../../server/tools/extract.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '../..');
@@ -62,4 +63,17 @@ test('the manifest offers tool_loading with default core and the server receives
   assert.deepEqual([...opt.options].sort(), ['always', 'core', 'deferred']);
   const mcp = JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8'));
   assert.equal(mcp.mcpServers['system-one'].env.CLAUDE_PLUGIN_OPTION_TOOL_LOADING, '${user_config.tool_loading}');
+});
+
+test('the extract description states the media cap the code enforces', () => {
+  assert.match(extract.description, new RegExp(`At most ${MAX_MEDIA} PDF pages plus images`));
+});
+
+test('the server reports the manifest version', () => {
+  const manifest = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8'));
+  const env = { ...process.env, SYSTEM_ONE_TRANSPORT: 'replay', SYSTEM_ONE_DATA: mkdtempSync(join(tmpdir(), 'so-version-')) };
+  delete env.CLAUDE_PLUGIN_DATA;
+  const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } };
+  const r = spawnSync(process.execPath, [join(root, 'server/index.mjs')], { input: `${JSON.stringify(init)}\n`, env, encoding: 'utf8', timeout: 20000 });
+  assert.equal(JSON.parse(r.stdout.trim().split('\n')[0]).result.serverInfo.version, manifest.version);
 });

@@ -1,11 +1,13 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dataDir } from '../lib/config.mjs';
 import { alwaysLoad, loadingMode } from './loading.mjs';
 
-const VERSION = '0.1.0';
+const VERSION = (() => {
+  try { return JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../.claude-plugin/plugin.json'), 'utf8')).version; } catch { return '0.0.0'; }
+})();
 const toolsDir = process.env.SYSTEM_ONE_TOOLS_DIR || join(dirname(fileURLToPath(import.meta.url)), 'tools');
 const err = (...a) => process.stderr.write(`[system-one] ${a.join(' ')}\n`);
 

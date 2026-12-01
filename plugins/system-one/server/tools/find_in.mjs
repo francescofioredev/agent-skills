@@ -1,10 +1,11 @@
-import { selectLines, toRanges } from '../../lib/select.mjs';
+import { WINDOW } from '../../lib/questions/tools.mjs';
+import { MAX_WINDOWS, selectLines, toRanges } from '../../lib/select.mjs';
 import { fail, lineText, readSource, round } from './_shared/io.mjs';
 
 export default {
   name: 'find_in',
   description:
-    'Use instead of reading a long file, log or text with Read or Grep when you need only the lines that answer one question. Returns those line ranges with their text and a verdict: found, "not here", or unsettled (then read it yourself). Not for counting, dates or multi-step reasoning.',
+    `Use instead of reading a long file, log or text with Read or Grep when you need only the lines that answer one question. Returns those line ranges with their text and a verdict: found, "not here", or unsettled (then read it yourself). At most ${MAX_WINDOWS * WINDOW} lines. Not for counting, dates or multi-step reasoning.`,
   inputSchema: {
     type: 'object',
     properties: {
