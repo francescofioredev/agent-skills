@@ -75,11 +75,14 @@ Each line of `shadow/router.jsonl` carries `would` with these fields:
 
 **Score.** Measured on the private router dataset (1518 prompts, 106 with a gold skill or server in the roster) with `eval/score-router.mjs`:
 
-| | top-1 | top-3 | wrong load | needless load | p50 / p95 | cost |
+| fits ≥ 0.5 | top-1 | top-3 | wrong load | needless load | p50 / p95 | cost |
 |---|---|---|---|---|---|---|
-| fits ≥ 0.5 (shipped) | 0.16 | 0.21 | 0.84 | 0.28 | 351 / 397 ms | $0.023 per 100 prompts |
+| cookbook passes | 0.16 | 0.21 | 0.84 | 0.28 | 351 / 397 ms | $0.023 per 100 prompts |
+| + category pass | 0.13 | 0.18 | 0.87 | 0.26 | 535 / 649 ms | $0.022 per 100 prompts |
+| + server first | 0.19 | 0.21 | 0.81 | 0.28 | 351 / 397 ms | $0.023 per 100 prompts |
+| both (shipped) | 0.16 | 0.18 | 0.84 | 0.26 | 535 / 649 ms | $0.022 per 100 prompts |
 
-With the cookbook default of fits ≥ 0.3, top-1 is 0.17 but the needless load is 0.48. The 0.5 threshold was chosen on this same set, so it is likely overfit. Recall is low because sibling entries compete: a skill and the MCP server it wraps, and broad skills such as `orchestrate`. Keep the router in shadow until the score improves.
+Top-1, top-3 and wrong load are over the 106 covered prompts; needless load is over the other 1412. Server first reorders 54 prompts and adds no call. The category pass narrows the pool on 42 of the covered prompts, and 27 of those lose the gold entry, so it costs recall for a small needless-load drop. With the cookbook default of fits ≥ 0.3, top-1 is 0.17 but the needless load is 0.48. The 0.5 threshold was chosen on this same set, so it is likely overfit. Keep the router in shadow.
 
 ## Guards
 
