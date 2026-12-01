@@ -6,6 +6,7 @@ import { lastAssistantText, lastUserPrompt, readTail, turnToolCalls } from '../l
 import { runHook } from '../lib/hook.mjs';
 import { ask } from '../lib/providers/jev.mjs';
 import { STOP } from '../lib/questions/guards.mjs';
+import { secretSource } from '../lib/redact.mjs';
 
 const OUTCOME = /\b(pass(?:es|ed)?|fail(?:s|ed)?|fixed|added|removed|created|updated|wrote|renamed|deleted|works?|green|red|merged|pushed|ran|runs|returns?|exits?|errors?|succeed(?:s|ed)?|verified|confirmed|now)\b/i;
 const round = (x) => (x == null ? null : Math.round(x * 1000) / 1000);
@@ -65,8 +66,11 @@ function remember(sid, blocked) {
 
 export async function handler(input, ctx, { ask: askFn = ask } = {}) {
   if (input?.hook_event_name !== 'Stop') return { action: 'none' };
-  if (input.stop_hook_active) return { action: 'none', would: { action: 'none', skip: 'stop_hook_active' } };
   const sid = input.session_id ?? ctx.sessionId;
+  if (input.stop_hook_active) {
+    if (sid && lastBlocked(sid)) remember(sid, false);
+    return { action: 'none', would: { action: 'none', skip: 'stop_hook_active' } };
+  }
   if (sid && lastBlocked(sid)) {
     remember(sid, false);
     return { action: 'none', would: { action: 'none', skip: 'blocked_last_time' } };
@@ -74,7 +78,7 @@ export async function handler(input, ctx, { ask: askFn = ask } = {}) {
   const entries = readTail(input.transcript_path);
   const response = String(input.last_assistant_message || lastAssistantText(entries));
   if (response.length < STOP.MIN_CHARS) return { action: 'none', would: { action: 'none', skip: 'short' } };
-  const paras = paragraphs(turnToolCalls(entries));
+  const paras = paragraphs(turnToolCalls(entries).filter((c) => !secretSource(c.input)));
   if (!paras.length) return { action: 'none', would: { action: 'none', skip: 'no_evidence' } };
   const list = claims(response);
   if (!list.length) return { action: 'none', would: { action: 'none', skip: 'no_claims' } };

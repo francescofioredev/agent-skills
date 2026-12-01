@@ -14,6 +14,7 @@ import {
 import { runHook } from '../lib/hook.mjs';
 import { ask } from '../lib/providers/jev.mjs';
 import { COMPACT } from '../lib/questions/guards.mjs';
+import { secretSource } from '../lib/redact.mjs';
 
 const OUTPUT_MAX = 10000;
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -24,7 +25,7 @@ function notePath(sid) {
 
 // Code gathers the candidates; Jev only says which of the optional ones still matter.
 export function candidates(entries) {
-  const calls = toolCalls(entries);
+  const calls = toolCalls(entries).filter((c) => !secretSource(c.input));
   return {
     todos: openTodos(calls).map((t) => clip(t, 200)),
     optional: [

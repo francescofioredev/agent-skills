@@ -40,6 +40,14 @@ export function mode(feature) {
   return 'shadow';
 }
 
+// MCP servers whose output screen checks; WebFetch is always screened.
+export function screenServers() {
+  const env = process.env.SYSTEM_ONE_SCREEN_MCP;
+  if (env !== undefined) return env.split(',').map((s) => s.trim()).filter(Boolean);
+  const list = readJson(join(dataDir(), 'config.json'))?.screen_mcp;
+  return Array.isArray(list) ? list.map(String) : [];
+}
+
 export function abBucket(feature, sessionId) {
   const first = createHash('sha256').update(`${sessionId ?? ''}${feature}`).digest()[0];
   return first % 2 === 0;

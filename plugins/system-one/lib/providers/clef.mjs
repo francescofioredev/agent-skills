@@ -23,7 +23,7 @@ export async function ask({ state, questions, images, feature, sessionId, timeou
     accountId = cred.accountId;
     headers.Authorization = `Bearer ${cred.token}`;
   }
-  const body = { model, state: redactDeep(state).value, questions };
+  const body = { model, state: redactDeep(state).value, questions: redactDeep(questions).value };
   if (images?.length) body.images = images;
   return callProvider({
     provider: 'clef',

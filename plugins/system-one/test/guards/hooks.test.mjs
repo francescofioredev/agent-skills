@@ -13,7 +13,7 @@ const hooks = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'hooks')
 const SCRIPT = { 'post-tool': 'post-tool.mjs', stop: 'stop-check.mjs', compact: 'compact.mjs' };
 
 function run(hook, payload, { data = mkdtempSync(join(tmpdir(), 'guards-')), env = {} } = {}) {
-  const e = { ...process.env, SYSTEM_ONE_DATA: data, SYSTEM_ONE_TRANSPORT: 'replay', SYSTEM_ONE_FIXTURES: FIXTURES, ...env };
+  const e = { ...process.env, SYSTEM_ONE_DATA: data, SYSTEM_ONE_TRANSPORT: 'replay', SYSTEM_ONE_FIXTURES: FIXTURES, SYSTEM_ONE_SCREEN_MCP: 'docs', ...env };
   delete e.CLAUDE_PLUGIN_DATA;
   const r = spawnSync(process.execPath, [join(hooks, SCRIPT[hook])], { input: JSON.stringify(payload), env: e, encoding: 'utf8', timeout: 15000 });
   return { ...r, data };

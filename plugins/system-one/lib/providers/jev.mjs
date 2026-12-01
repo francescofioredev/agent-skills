@@ -25,7 +25,7 @@ export async function ask({ state, questions, feature, sessionId, timeoutMs = 40
     headers.Authorization = `Bearer ${cred.key}`;
   }
   if (longContext) headers['TypeSafe-Danger-Zone-Long-Context'] = 'true';
-  const body = { model: MODEL, state: redactDeep(state).value, questions };
+  const body = { model: MODEL, state: redactDeep(state).value, questions: redactDeep(questions).value };
   return callProvider({
     provider: 'jev',
     model: MODEL,

@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
+import { secretSource } from '../../../lib/redact.mjs';
 
 export const MAX_TEXT_BYTES = 4 * 1024 * 1024;
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf' };
@@ -14,6 +15,7 @@ export function readSource(args, key = 'path') {
   const p = args[key];
   if (typeof p !== 'string' || !p) return fail('give text or path');
   const abs = resolve(p);
+  if (secretSource(abs)) return fail(`refused: ${p} looks like a secrets file`);
   let st;
   try {
     st = statSync(abs);
@@ -28,6 +30,7 @@ export function readSource(args, key = 'path') {
 export function dataUrl(p) {
   const mime = MIME[extname(p).toLowerCase()];
   if (!mime) return fail(`unsupported file type: ${p} (png, jpeg, webp or pdf)`);
+  if (secretSource(resolve(p))) return fail(`refused: ${p} looks like a secrets file`);
   let buf;
   try {
     buf = readFileSync(resolve(p));

@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { allow } from '../lib/budget.mjs';
-import { dataDir, isLive, mode } from '../lib/config.mjs';
+import { dataDir, isLive, mode, screenServers } from '../lib/config.mjs';
 import { lastAssistantText, readTail } from '../lib/guards/transcript.mjs';
 import { runHook } from '../lib/hook.mjs';
 import { logShadow, meter, saveOutput } from '../lib/log.mjs';
@@ -16,6 +16,14 @@ const RANK = { off: 0, shadow: 1, ab: 2, live: 3 };
 const NARROWING = /^\s*(?:sudo\s+)?(?:head|tail|grep|egrep|fgrep|rg|wc)\b/;
 
 const isMcp = (tool) => tool.startsWith('mcp__');
+
+// WebFetch and the allow-listed MCP servers; system-one's own tools are never screened.
+export function screened(tool) {
+  if (tool === 'WebFetch') return true;
+  if (!isMcp(tool) || tool.startsWith('mcp__plugin_system-one')) return false;
+  const list = screenServers();
+  return list.includes('*') || list.includes(tool.split('__')[1]);
+}
 
 // The text Claude would see, and how to put a replacement back in the tool's own shape.
 export function outputOf(tool, resp) {
@@ -37,7 +45,11 @@ export function outputOf(tool, resp) {
   const text = items.map((i) => i.text).join('\n');
   const wrap = Array.isArray(resp)
     ? (t) => [{ type: 'text', text: t }]
-    : (t) => ({ ...resp, content: [{ type: 'text', text: t }] });
+    : (t) => {
+        // structuredContent would carry the unscreened text past the rewrite.
+        const { structuredContent, ...rest } = resp;
+        return { ...rest, content: [{ type: 'text', text: t }] };
+      };
   return { text, wrap };
 }
 
@@ -100,7 +112,7 @@ export async function trim({ tool_name, tool_input = {}, output, query = '', ses
   if (skip) return { text: null, would: { action: 'none', skip }, usd: 0 };
   const extra = typeof query === 'function' ? query() : query;
   const q = [inputSummary(tool, tool_input), extra].filter(Boolean).join('\n').slice(0, 2000);
-  const sel = await select({ text, query: q, feature: 'trim', sessionId, maxKeep: TRIM.MAX_KEEP });
+  const sel = await select({ text, query: q, feature: 'trim', sessionId, maxKeep: TRIM.MAX_KEEP, timeoutMs: 6000 });
   const usd = Number(sel?.usd) || 0;
   if (!sel?.ok) return { text: null, would: { action: 'none', skip: 'error' }, usd, error: String(sel?.error || 'select failed') };
   if (sel.found == null) return { text: null, would: { action: 'none', skip: 'unsettled', p_found: sel.p_found ?? null }, usd };
@@ -148,6 +160,11 @@ export async function screen({ tool_name, tool_input = {}, output, sessionId = n
   const text = String(output ?? '');
   if (text.length < SCREEN.MIN_CHARS) return { text: null, would: { action: 'none', skip: 'small' } };
   if (secretSource(tool_input)) return { text: null, would: { action: 'none', skip: 'secret' } };
+  // Dropping passages would break structured output.
+  try {
+    JSON.parse(text);
+    return { text: null, would: { action: 'none', skip: 'json' } };
+  } catch {}
   const query = inputSummary(tool, tool_input).slice(0, 2000);
   const title = tool === 'WebFetch' ? String(tool_input?.url ?? '') : tool;
   const source_type = tool === 'WebFetch' ? 'web page' : 'tool result';
@@ -212,9 +229,16 @@ export async function handler(input, ctx, lead = leadFeature(), { select = selec
 
   const sid = ctx.sessionId;
   const liveFor = (f) => Boolean(ctx.live) && isLive(f, sid);
-  const stages = [];
-  if (tool !== 'Bash' && mode('screen') !== 'off') stages.push('screen');
-  if (tool !== 'WebFetch' && mode('trim') !== 'off') stages.push('trim');
+  const candidates = [];
+  if (screened(tool) && mode('screen') !== 'off') candidates.push('screen');
+  if (tool !== 'WebFetch' && mode('trim') !== 'off') candidates.push('trim');
+  let stages = candidates.filter((f) => !ctx.only || ctx.only.includes(f));
+  if (ctx.live) {
+    // Shadow stages go to the detached child so they never add latency to the live hook.
+    const deferred = candidates.filter((f) => !liveFor(f));
+    if (deferred.length) ctx.shadow?.(deferred);
+    stages = candidates.filter(liveFor);
+  }
 
   let text = out.text;
   let changed = false;

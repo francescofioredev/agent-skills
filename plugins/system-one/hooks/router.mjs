@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runHook } from '../lib/hook.mjs';
@@ -61,4 +61,12 @@ export async function handle(input, ctx) {
   };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) await runHook('router', handle);
+function isMain() {
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) await runHook('router', handle);

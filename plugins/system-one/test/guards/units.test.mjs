@@ -41,6 +41,10 @@ test('outputOf rebuilds each tool shape', () => {
     content: [{ type: 'text', text: 't' }],
     isError: false,
   });
+  assert.deepEqual(outputOf('mcp__a__b', { content: [{ type: 'text', text: 'a' }], structuredContent: { a: 1 }, isError: false }).wrap('t'), {
+    content: [{ type: 'text', text: 't' }],
+    isError: false,
+  });
   assert.equal(outputOf('mcp__a__b', 'plain').wrap('t'), 't');
   assert.equal(outputOf('mcp__a__b', [{ type: 'image', data: 'x' }]), null);
   assert.equal(outputOf('WebFetch', { result: 'r', url: 'u' }).wrap('t').url, 'u');
