@@ -46,10 +46,8 @@ export function redact(text) {
     .slice(0, MAX_CHARS);
 }
 
-// Default classifier: core's Jev provider when it is on main, else the eval fallback client.
 export async function defaultClassifier() {
-  const core = new URL('../lib/providers/jev.mjs', import.meta.url);
-  const jev = fs.existsSync(core) ? await import(core.href) : await import('./lib/jev.mjs');
+  const jev = await import('../lib/providers/jev.mjs');
   return {
     async classify(text) {
       const r = await jev.ask({ state: { message: redact(text) }, questions: QUESTIONS, feature: 'eval-cost-per-task', timeoutMs: 15000 });

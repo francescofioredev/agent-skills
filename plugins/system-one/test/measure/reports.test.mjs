@@ -6,16 +6,9 @@ import path from 'node:path';
 import { costOf, priceKey } from '../../eval/lib/prices.mjs';
 import { errorKind, loadLogs, report as shadowReport, wouldAct } from '../../eval/shadow-report.mjs';
 import * as cpt from '../../eval/cost-per-task.mjs';
-import { ask } from '../../eval/lib/jev.mjs';
 
 const ts = (m) => new Date(Date.UTC(2026, 10, 1, 10, m)).toISOString();
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'measure-'));
-
-function withEnv(env, fn) {
-  const old = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
-  for (const [k, v] of Object.entries(env)) if (v == null) delete process.env[k]; else process.env[k] = v;
-  return Promise.resolve(fn()).finally(() => { for (const [k, v] of Object.entries(old)) if (v == null) delete process.env[k]; else process.env[k] = v; });
-}
 
 test('priceKey strips context and date suffixes; costOf prices known and unknown models', () => {
   assert.equal(priceKey('claude-opus-5-5[1m]'), 'claude-opus-5-5');
@@ -113,29 +106,15 @@ test('redact removes keys and tokens before a provider sees the text', () => {
   assert.ok(out.endsWith('then go'));
 });
 
-test('jev ask fails with a reason when no key exists', async () => {
-  const home = tmp();
-  await withEnv({ HOME: home, TYPESAFE_API_KEY: null }, async () => {
-    const r = await ask({ state: {}, questions: {}, feature: 'test', fetchImpl: () => assert.fail('no call without a key') });
-    assert.equal(r.ok, false);
-    assert.match(r.error, /^jev credentials:/);
-  });
-  fs.rmSync(home, { recursive: true });
-});
-
-test('jev ask returns answers and logs one call row', async () => {
+test('defaultClassifier calls core Jev and surfaces its error', async () => {
   const data = tmp();
-  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ answers: { correction: { noul: 0.2 } }, usage: { input_tokens: 1000 }, model: 'jev-test' }) });
-  await withEnv({ TYPESAFE_API_KEY: 'test-key', SYSTEM_ONE_DATA: data, CLAUDE_PLUGIN_DATA: null }, async () => {
-    const r = await ask({ state: { message: 'x' }, questions: {}, feature: 'test', fetchImpl });
-    assert.equal(r.ok, true);
-    assert.equal(r.model, 'jev-test');
-    assert.equal(r.usd, 0.000042);
-  });
-  const files = fs.readdirSync(data).filter((f) => f.startsWith('calls-'));
-  assert.equal(files.length, 1);
-  const row = JSON.parse(fs.readFileSync(path.join(data, files[0]), 'utf8'));
-  assert.equal(row.feature, 'test');
-  assert.ok(!JSON.stringify(row).includes('test-key'));
-  fs.rmSync(data, { recursive: true });
+  const old = { t: process.env.SYSTEM_ONE_TRANSPORT, f: process.env.SYSTEM_ONE_FIXTURES, d: process.env.SYSTEM_ONE_DATA };
+  Object.assign(process.env, { SYSTEM_ONE_TRANSPORT: 'replay', SYSTEM_ONE_FIXTURES: data, SYSTEM_ONE_DATA: data });
+  try {
+    const c = await cpt.defaultClassifier();
+    await assert.rejects(c.classify('redo it'), /^Error: jev fixture: fixture missing/);
+  } finally {
+    for (const [k, v] of [['SYSTEM_ONE_TRANSPORT', old.t], ['SYSTEM_ONE_FIXTURES', old.f], ['SYSTEM_ONE_DATA', old.d]]) if (v == null) delete process.env[k]; else process.env[k] = v;
+    fs.rmSync(data, { recursive: true });
+  }
 });
