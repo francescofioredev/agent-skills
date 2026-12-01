@@ -22,7 +22,19 @@ Data (logs, spend, saved outputs) goes to the plugin data dir Claude Code gives 
 
 ## Tools
 
-<!-- tools -->
+The MCP server `system-one` exposes seven tools. The skill `system-one-tools` tells Claude when to call them; an unsettled or error result always means "do it yourself".
+
+| Tool | Model | What it does |
+|---|---|---|
+| `find_in` | Jev | Numbers the lines of a file or text and asks, in windows of 255 lines, which lines answer the query and whether any does. Returns `found`, `not here` (below 0.35) or `unsettled`, with line ranges and their text. |
+| `judge` | Jev for text, Clef for images | One yes/no (Noul), pick (Choice, options shuffled) or score, with probabilities and an `unsettled` flag. |
+| `rerank` | Jev | A BM25 shortlist of 30 in code, then one yes/no per candidate; returns the top `top_k` with `p_match`. |
+| `extract` | clairic-flash, then clairic | Typed fields from text, PDFs or images. Plain scalar fields go as one object; each field reports `value`, `p_null` and `confidence`. Falls back to `clairic` on an error, a truncated answer or confidence below 0.5. |
+| `verify_quote` | Jev | An exact match after normalising whitespace, quotes and dashes, in code. Otherwise Jev reads the closest section: `verified`, `contradicted` or `unsupported`. |
+| `compare_screens` | Clef | A reference and a built screenshot: an overall match level plus, per aspect (layout, spacing, type, colour, missing content, extra content), whether they differ. |
+| `forecast` | Clairic and code | Rate-limit usage at reset for `five_hour` or `seven_day`, from `~/.claude/usage/rate-limits.jsonl`: the Clairic forecast beside the code baseline (burn rate, or last week's curve). |
+
+Without Cloudflare credentials, `extract`, `judge` on images, `compare_screens` and the Clairic half of `forecast` return an error saying `Cloudflare credentials missing`; `forecast` still includes the baseline.
 
 ## Router
 
