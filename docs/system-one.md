@@ -26,7 +26,36 @@ Data (logs, spend, saved outputs) goes to the plugin data dir Claude Code gives 
 
 ## Router
 
-<!-- router -->
+On each `UserPromptSubmit`, the router asks Jev which skill or MCP server fits the prompt. In live mode it only adds a one-line `<skill_relevance>` hint as `additionalContext`. It never loads or invokes anything for Claude.
+
+It works in two passes, ported from the TypeSafe `skill_suggestion` cookbook:
+
+- **Skip.** Some prompts are skipped with no provider call: empty prompts, slash commands, machine payloads, and prompts under 4 words.
+- **Pass 1.** One Choice over the whole roster in shuffled order, plus Noul gates.
+  - The `action` gate is the mean of three Nouls: acts on the user's system, follows a documented procedure, and prose does not suffice.
+  - The `named` gate is one Noul: does the prompt name a specific tool or method.
+  - Pass 2 runs only if `action` is at least 0.3 or `named` is at least 0.5.
+- **Pass 2.** A Choice over the top 3 plus a reject-all `none_of_these`, with one `fits` Noul per candidate. The winner is picked only if its `fits` is at least 0.5. Other candidates at or above 0.5 follow it, up to 3.
+
+Each line of `shadow/router.jsonl` carries `would` with these fields:
+
+- `action`: `inject` or `none`. A skipped prompt carries `skip` instead of picks.
+- `picks`: the chosen roster names, best first. MCP servers appear as `mcp:<server>`.
+- `probs`: the `action` and `named` gates, the pass-1 `top` 3, the pass-2 `fits` per candidate, and `none`.
+- `unsettled`: true when the best `fits` is between 0.5 and 0.7.
+- `hint`: the line live mode would inject.
+
+`applied` is set only in live mode.
+
+**Roster.** The roster is keyed by cwd and cached in `<data>/roster.json`. It holds skills (project, user, synced and enabled plugins) and one entry per MCP server (from `.claude.json`, `.mcp.json` and plugins). Servers are described by tool names seen in recent transcripts. The build reads only frontmatter, config and tool names, never skill bodies or secrets. When an entry is older than 24 h or missing, the hook rebuilds it in a detached child, never inline. To rebuild by hand, run `node plugins/system-one/bin/build-roster.mjs --cwd <dir>`, which takes a repeatable `--cwd` and an optional `--out`.
+
+**Score.** Measured on the private router dataset (1518 prompts, 106 with a gold skill or server in the roster) with `eval/score-router.mjs`:
+
+| | top-1 | top-3 | wrong load | needless load | p50 / p95 | cost |
+|---|---|---|---|---|---|---|
+| fits ≥ 0.5 (shipped) | 0.16 | 0.21 | 0.84 | 0.28 | 351 / 397 ms | $0.023 per 100 prompts |
+
+With the cookbook default of fits ≥ 0.3, top-1 is 0.17 but the needless load is 0.48. The 0.5 threshold was chosen on this same set, so it is likely overfit. Recall is low because sibling entries compete: a skill and the MCP server it wraps, and broad skills such as `orchestrate`. Keep the router in shadow until the score improves.
 
 ## Guards
 
