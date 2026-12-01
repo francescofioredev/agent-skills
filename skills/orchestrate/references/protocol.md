@@ -14,11 +14,9 @@ roles/_common.md               rules every role follows
 roles/<name>.md                one role: Claude agent frontmatter + tool-neutral body
 skills/orchestrate/SKILL.md    the orchestrate skill; ~/.claude/skills/orchestrate links here
 bin/fleet                      registry and wave CLI (python3, stdlib only)
-hooks/fleet-hook               sh launcher for `fleet hook`
 bin/sync-agents                installs roles into ~/.claude/agents/
-bin/publish-skill              copies skill, roles, CLI and protocol into agent-skills, scrubbed
 registry/owners.json           area -> owning session
-people.json                    org (GitHub owner for the open-PR signal) and people: id, github, hosts, accounts, session_prefix
+people.json                    optional: org (GitHub owner for the open-PR signal) and people: id, github, hosts, accounts, session_prefix
 registry/numbers/<repo>.json   numbered-resource reservations per repo
 registry/linear.json           Linear ids per workspace, keyed by manifest ref, written by `fleet linear`
 programs/<program>/README.md   repos, overlay path, standing rules
@@ -37,18 +35,18 @@ A session id is `<host>/<tool>/<account>/<name>`, e.g. `laptop/claude/work/api-6
 
 - `host`: `FLEET_HOST`, else `hostname -s` lowercased.
 - `tool`: `FLEET_TOOL`, else `claude` when `CLAUDECODE` is set, `codex` when any `CODEX_` variable is set, else `cli`.
-- `account`: `FLEET_ACCOUNT`, else the directory name under `~/.claude-accounts/` that `CLAUDE_CONFIG_DIR` points into, else `default`.
+- `account`: `FLEET_ACCOUNT`, else the name of the per-account folder that `CLAUDE_CONFIG_DIR` points into, else `default`.
 - `name`: `--as <name>`, else `FLEET_NAME`. Commands that write the registry require a name.
 
 ## Root resolution and person
 
-`fleet` finds the state repo from any cwd: `FLEET_ROOT`; else `$FLEET_WORKSPACE/fleet` when cwd is inside `$FLEET_WORKSPACE`; else the nearest ancestor `D` of cwd with `D/fleet/registry/owners.json` (so a worktree under `<workspace>/.worktrees/x` resolves); else the script's own repo. When nothing resolves, hooks exit 0 silently and other commands exit 3.
+`fleet` finds the state repo from any cwd: `FLEET_ROOT`; else `$FLEET_WORKSPACE/fleet` when cwd is inside `$FLEET_WORKSPACE`; else the nearest ancestor `D` of cwd with `D/fleet/registry/owners.json` (so a worktree under `<workspace>/.worktrees/x` resolves); else the script's own repo. When nothing resolves, hooks exit 0 silently and other commands exit 3. `fleet init` is the one command that needs no state repo; it creates one.
 
 A person is `FLEET_PERSON`, else looked up in `people.json` at the repo root (by host, account, or session-name prefix), else `unknown`. Claims record `person` and `bound` (the Claude session id from `FLEET_SESSION`). "Another person" means a different known `person`; legacy claims without one never count, and a session whose own person is `unknown` is never warned or blocked.
 
 ## Hooks
 
-`hooks/fleet-hook <event>` (POSIX sh launcher, picks the first of `python3`, `python`, `py -3` that runs; `py -3` first on Git Bash) runs `fleet hook <event>` with the hook JSON on stdin. Hooks never block on the network, always exit 0 (except the pre-tool block), and say nothing when no state repo resolves. Command lines and the settings shape: the wave 45 contract `contracts/cli.md`.
+`fleet hook <event>` reads the hook JSON on stdin. Hooks never block on the network, always exit 0 (except the pre-tool block), and say nothing when no state repo resolves. To wire them, add Claude Code hooks whose command is `python3 <skill folder>/scripts/fleet hook <event>`: `SessionStart` (matcher `startup|resume|clear|compact`) runs `session-start`, `UserPromptSubmit` runs `prompt`, `PreToolUse` (matcher `Edit|Write|MultiEdit|NotebookEdit|Bash`) runs `pre-tool`. Hooks are optional: without them nothing is checked automatically, so run `fleet status` at session start and `fleet heartbeat` while you hold claims.
 
 | Event | Does |
 |---|---|
@@ -90,6 +88,7 @@ All commands print plain lines for scripts; `--json` prints JSON.
 
 | Command | Effect |
 |---|---|
+| `fleet init [<path>]` | create a state repo at the path or `$FLEET_ROOT`: `registry/`, `programs/`, `templates/wave/`, this protocol as `AGENTS.md`, `.gitignore`; `git init` and a first commit. Rerunning is a no-op; it refuses (exit `2`) when a file it would write already differs |
 | `fleet sync` | `git pull --rebase --autostash` |
 | `fleet status [--as N]` | owners, this session's claims, unpushed commits |
 | `fleet claim <area> --as N [--program P] [--note T] [--steal]` | take an area |
