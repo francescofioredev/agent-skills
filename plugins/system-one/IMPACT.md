@@ -191,6 +191,36 @@ The 8 plugin errors were all input limits, not API failures. `extract` refused t
 
 The plugin still did not help on this benchmark. On the base tier both models solved every run on both arms, and the on arm cost $0.0013 more per run on sonnet, an interval that includes zero, and $0.0005 [0.0001, 0.0010] more on haiku. It added 0.9 s per run on sonnet and 1.6 s on haiku. On the hard tier, haiku failed `images-odd-build` in 3 of 3 on runs and 1 of 3 off runs, and in none of those failed runs did it call a plugin tool. Sonnet failed one `images-receipts` run after four `extract` calls, missing three of the receipt numbers. These hard-tier success differences have intervals that reach zero.
 
+## Browser benchmark
+
+Does the `browser-lean` skill, alone or with the `browse` hook, cut tokens on browser tasks without losing success? Ten synthetic pages, each served by a throwaway HTTP server on `localhost` for one run: a signup form, settings toggles, a sortable table, a form with an error flow, look-alike buttons, a long page, a checkout, a search with filters, a modal and dependent selects. The pages load nothing from outside localhost. Each task is graded in code: a final `ANSWER:` line, the submissions the page made to its server, or both.
+
+Each run is `claude -p --chrome --restricted --no-session-persistence --permission-mode dontAsk` with claude.ai connectors off, in a fresh directory, with `Read,Grep,Glob,Skill,ToolSearch` and the Chrome tools allowed; no Bash, so every request the server logs comes from the browser. Three arms: `off`; `skill`, the skill loaded through a wrapper plugin; and `skill+hook`, which also loads system-one with `browse=live` and every other feature at its default, off. Runs go one at a time. When a run ends, the page closes itself or the CLI closes its tab, and a beacon tells the server; on macOS the runner also checks that no tab is left on the run's origin.
+
+Each row records success, cost, turns, wall time, tokens, screenshots and their pixel sizes, image tokens estimated as width × height / 750 from the vision docs, clicks by ref and by coordinate, `read_page`, `find` and other Chrome tool calls, whether the skill was invoked, navigations off the run's origin, and whether the tab closed.
+
+### Pilot (2026-12-01)
+
+3 tasks (`settings`, `table`, `error-flow`) × 3 arms × 1 run, sonnet, $0.50 budget per run. Spend: $1.15 of Claude usage, $0 of plugin calls. Every run succeeded, closed its tab and stayed on its origin. Intervals are 95% paired bootstrap over 3 tasks, so they are wide.
+
+| arm | success | $/run | context tokens | screenshots | image tokens (est) | ref / coord clicks | read_page | wall s |
+|---|---|---|---|---|---|---|---|---|
+| off | 3/3 | 0.1375 | 177.0k | 2.0 | 3,246 | 0.7 / 1.7 | 1.0 | 25.9 |
+| skill | 3/3 | 0.1172 | 170.1k | 0.3 | 136 | 1.0 / 0 | 1.7 | 25.4 |
+| skill+hook | 3/3 | 0.1281 | 183.3k | 0.3 | 136 | 1.0 / 0 | 1.7 | 26.6 |
+
+Against `off`, the skill cut $0.020 per run [−0.055, +0.003] and the skill with the hook $0.009 [−0.017, −0.004]. Context tokens moved −6.9k and +6.3k, both intervals spanning zero. On `settings` the off run took 5 screenshots and clicked by coordinate 5 times; with the skill it took 1 and clicked by ref. The hook rewrote nothing: every skill-arm screenshot already carried `scale`, and the off arm passed `scale` itself in 4 of its 6.
+
+A full run, 10 tasks × 3 arms × 3 runs on sonnet and haiku, is estimated from these rows at 180 runs, about $12.70 and 1.5 hours. The haiku figure rests on a single probe run.
+
+```bash
+node plugins/system-one/eval/browser/bench.mjs --list
+node plugins/system-one/eval/browser/bench.mjs --tasks pilot --arms off,skill,skill+hook --model sonnet --max-total-usd 1.5 --out <dir>/pilot --work <tmp>
+node plugins/system-one/eval/browser/bench.mjs --estimate --rows <dir>/pilot/runs.jsonl --models sonnet,haiku --runs 3
+```
+
+It drives the Chrome connected to Claude in Chrome; run it while nothing else uses that browser.
+
 ## Rerun
 
 From the repo root. Output goes outside the repo, for example `~/.local/share/system-one/eval/impact/<date>/`.
