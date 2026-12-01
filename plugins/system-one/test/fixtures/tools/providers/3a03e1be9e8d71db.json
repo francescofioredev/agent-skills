@@ -1,0 +1,40 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "claim": "backups are kept for a month",
+      "section": "# Ledger service\n\nThe ledger service records payments for the shop and exposes them to the reporting jobs.\n\n## Running it\n\nStart it with `make run`. The service listens on port 8443 over TLS and reads its settings from `ledger.toml`.\nLogs go to standard output in JSON, one event per line.\n\n## Storage\n\nPayments are stored in Postgres 16. Each payment row keeps the amount in cents, the currency code and the customer id.\nRows are never deleted; a refund is a new row with a negative amount.\n\n## Backups\n\nA full backup runs every night at 02:00 UTC and is kept for 30 days.\nRestores are tested on the first Monday of each month.\n\n## Limits\n\nA single payment may not exceed 50,000 euros. Larger transfers go through the treasury desk by hand."
+    },
+    "questions": {
+      "relation": {
+        "type": "choice",
+        "instructions": "How does the section relate to the claim?",
+        "criteria": {
+          "supports": "The section states the claim or directly implies that it is true",
+          "contradicts": "The section states the opposite of the claim or implies it is false",
+          "says_nothing": "The section does not address what the claim asserts, either way"
+        }
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "relation": {
+        "type": "choice",
+        "choice": "supports",
+        "confidence": 1,
+        "probabilities": {
+          "supports": 1,
+          "contradicts": 0,
+          "says_nothing": 0
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 565,
+      "output_tokens": 44
+    }
+  },
+  "status": 200
+}

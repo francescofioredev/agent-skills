@@ -1,0 +1,62 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clairic-flash",
+    "fields": {
+      "record": {
+        "type": "object",
+        "instructions": "The requested fields, each read from the input.",
+        "properties": {
+          "vendor": {
+            "type": "text",
+            "instructions": "Who issued the invoice"
+          },
+          "total": {
+            "type": "number",
+            "instructions": "Invoice total"
+          }
+        }
+      },
+      "due": {
+        "type": "date",
+        "instructions": "Payment due date"
+      }
+    },
+    "state": "Invoice 2026-118 from Acme Srl, total 1,250.00 EUR, due 2026-12-15."
+  },
+  "response": {
+    "result": {
+      "model": "clairic-flash",
+      "answers": {
+        "record": {
+          "type": "object",
+          "value": {
+            "vendor": "Acme Srl",
+            "total": 1250
+          },
+          "valid": true,
+          "complete": true,
+          "p_null": 0.02,
+          "confidence": 0.93
+        },
+        "due": {
+          "type": "date",
+          "value": "2026-12-15",
+          "valid": true,
+          "complete": true,
+          "p_null": 0.02,
+          "confidence": 0.93
+        }
+      },
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 16
+      },
+      "truncated": false
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
+  },
+  "status": 200
+}
