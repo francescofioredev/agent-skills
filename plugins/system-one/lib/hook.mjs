@@ -26,7 +26,28 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, t]).finally(() => clearTimeout(timer));
 }
 
-async function runHandler(feature, handler, input, raw, { m, live, timeoutMs }) {
+// Runs the handler again in a detached child, so shadow work never delays the live hook.
+function spawnShadow(raw, only) {
+  const dir = join(dataDir(), 'tmp');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${Date.now()}-${process.pid}-${randomBytes(4).toString('hex')}.json`);
+  writeFileSync(file, raw, { mode: 0o600 });
+  const drop = () => {
+    try {
+      unlinkSync(file);
+    } catch {}
+  };
+  const args = [process.argv[1], '--shadow', file, ...(only?.length ? ['--only', only.join(',')] : [])];
+  try {
+    const child = spawn(process.execPath, args, { detached: true, stdio: 'ignore', env: process.env });
+    child.on('error', drop);
+    child.unref();
+  } catch {
+    drop();
+  }
+}
+
+async function runHandler(feature, handler, input, raw, { m, live, timeoutMs, only, shadow }) {
   const sessionId = input.session_id ?? null;
   const extra = {};
   const line = {
@@ -58,6 +79,8 @@ async function runHandler(feature, handler, input, raw, { m, live, timeoutMs }) 
         dataDir: dataDir(),
         log: (fields) => Object.assign(extra, fields),
         budget: () => allow(feature),
+        ...(only ? { only } : {}),
+        ...(shadow ? { shadow } : {}),
       };
       result = await withTimeout(Promise.resolve().then(() => handler(input, ctx)), timeoutMs);
       line.would = result?.would ?? (result ? { action: result.action ?? 'none' } : null);
@@ -91,8 +114,10 @@ export async function runHook(feature, handler, { timeoutMs = 3000 } = {}) {
       }
       const input = JSON.parse(raw || '{}');
       const m = mode(feature);
-      const { line } = await runHandler(feature, handler, input, raw, { m, live: false, timeoutMs });
-      logShadow(feature, line);
+      const oi = process.argv.indexOf('--only');
+      const only = oi === -1 ? undefined : String(process.argv[oi + 1] ?? '').split(',').filter(Boolean);
+      const { line } = await runHandler(feature, handler, input, raw, { m, live: false, timeoutMs, only });
+      if (!only || only.includes(feature)) logShadow(feature, line);
       return finish();
     }
 
@@ -103,21 +128,12 @@ export async function runHook(feature, handler, { timeoutMs = 3000 } = {}) {
     const live = isLive(feature, input.session_id);
 
     if (!live) {
-      const dir = join(dataDir(), 'tmp');
-      mkdirSync(dir, { recursive: true });
-      const file = join(dir, `${Date.now()}-${process.pid}-${randomBytes(4).toString('hex')}.json`);
-      writeFileSync(file, raw);
-      const child = spawn(process.execPath, [process.argv[1], '--shadow', file], {
-        detached: true,
-        stdio: 'ignore',
-        env: process.env,
-      });
-      child.on('error', () => {});
-      child.unref();
+      spawnShadow(raw);
       return finish();
     }
 
-    const { line, result } = await runHandler(feature, handler, input, raw, { m, live: true, timeoutMs });
+    const shadow = (only) => spawnShadow(raw, only);
+    const { line, result } = await runHandler(feature, handler, input, raw, { m, live: true, timeoutMs, shadow });
     let text = '';
     if (!line.error && result && result.action && result.action !== 'none' && result.output != null) {
       text = typeof result.output === 'string' ? result.output : JSON.stringify(result.output);
