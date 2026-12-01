@@ -1,0 +1,10 @@
+[
+  { "name": "pptx", "kind": "skill", "description": "Use this skill any time a .pptx file is involved: creating slide decks, pitch decks or presentations, reading or editing existing slides, or turning content into slides." },
+  { "name": "xlsx", "kind": "skill", "description": "Use this skill any time a spreadsheet file is the primary input or output: open, read, edit or create .xlsx and .csv files, add formulas, formatting and charts." },
+  { "name": "pdf", "kind": "skill", "description": "Use this skill whenever the user wants to do anything with PDF files: extract text and tables, merge or split documents, fill PDF forms, add watermarks." },
+  { "name": "orchestrate", "kind": "skill", "description": "Run work as an orchestrator over parallel subagent lanes with role agents, briefs, merge order and tiered questions. Use when a task has two or more independent parts." },
+  { "name": "brand-identity", "kind": "skill", "description": "Brand identity toolkit: mood check, palette, contrast, font shortlist, logo balance and lockups, mockups, favicons and design tokens." },
+  { "name": "disk-cleanup", "kind": "skill", "description": "Weekly disk-space analysis and cleanup for this Mac's coding footprint. Use when the disk is full or low." },
+  { "name": "anthropic-skills:docs", "kind": "skill", "description": "Editable docs people share and comment on: reports, proposals, guides, letters and other writing to keep, share or print." },
+  { "name": "mcp:claude_ai_Linear", "kind": "mcp", "description": "claude.ai connector Linear. Tools: get_issue, list_comments, list_issues, save_comment, save_issue." }
+]

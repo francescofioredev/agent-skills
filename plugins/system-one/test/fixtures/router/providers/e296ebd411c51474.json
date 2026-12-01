@@ -1,0 +1,66 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "request": "Turn these quarterly sales numbers into a short pptx deck with one chart per region",
+      "recent_context": ""
+    },
+    "questions": {
+      "which": {
+        "type": "choice",
+        "instructions": "Exactly one of these skills is the right one to load for the user's latest request, unless none of them fits. Which one? Read what each actually does, not just its name.",
+        "criteria": {
+          "pptx": "Use this skill any time a .pptx file is involved: creating slide decks, pitch decks or presentations, reading or editing existing slides, or turning content into slides.",
+          "anthropic-skills:docs": "Editable docs people share and comment on: reports, proposals, guides, letters and other writing to keep, share or print.",
+          "xlsx": "Use this skill any time a spreadsheet file is the primary input or output: open, read, edit or create .xlsx and .csv files, add formulas, formatting and charts.",
+          "none_of_these": "None of these does the specific thing the user's request asks for."
+        }
+      },
+      "fits::pptx": {
+        "type": "noul",
+        "instructions": "Does the skill 'pptx' do the specific thing the user's request asks for? It is described as: Use this skill any time a .pptx file is involved: creating slide decks, pitch decks or presentations, reading or editing existing slides, or turning content into slides."
+      },
+      "fits::xlsx": {
+        "type": "noul",
+        "instructions": "Does the skill 'xlsx' do the specific thing the user's request asks for? It is described as: Use this skill any time a spreadsheet file is the primary input or output: open, read, edit or create .xlsx and .csv files, add formulas, formatting and charts."
+      },
+      "fits::anthropic-skills:docs": {
+        "type": "noul",
+        "instructions": "Does the skill 'anthropic-skills:docs' do the specific thing the user's request asks for? It is described as: Editable docs people share and comment on: reports, proposals, guides, letters and other writing to keep, share or print."
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "which": {
+        "type": "choice",
+        "choice": "pptx",
+        "confidence": 0.96,
+        "probabilities": {
+          "pptx": 0.97,
+          "anthropic-skills:docs": 0,
+          "xlsx": 0.02,
+          "none_of_these": 0.01
+        }
+      },
+      "fits::pptx": {
+        "type": "noul",
+        "noul": 0.96
+      },
+      "fits::xlsx": {
+        "type": "noul",
+        "noul": 0.17
+      },
+      "fits::anthropic-skills:docs": {
+        "type": "noul",
+        "noul": 0.17
+      }
+    },
+    "usage": {
+      "input_tokens": 698,
+      "output_tokens": 118
+    }
+  },
+  "status": 200
+}
