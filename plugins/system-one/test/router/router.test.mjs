@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { buildFor, frontmatter } from '../../bin/build-roster.mjs';
-import { hintText, oneLine, pass1Questions, pass2Questions, shuffle, skipReason, usable } from '../../lib/questions/router.mjs';
+import { hintText, oneLine, pass1Questions, pass2Questions, shuffle, skipReason, suggest, usable } from '../../lib/questions/router.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, '../fixtures/router');
@@ -56,6 +56,14 @@ test('skipReason skips trivial prompts', () => {
   assert.ok(skipReason(''));
   assert.equal(skipReason(PICK), null);
 });
+
+test('suggest skips trivial prompts without a provider call', async () => {
+  const r = await suggest({ prompt: 'fix it', roster });
+  assert.equal(r.skip, 'short');
+  assert.deepEqual(r.picks, []);
+  assert.equal(r.usd, 0);
+});
+
 
 test('shuffle is deterministic and a permutation', () => {
   const a = shuffle([1, 2, 3, 4, 5, 6], 'seed');

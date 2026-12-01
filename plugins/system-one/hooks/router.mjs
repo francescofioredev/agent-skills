@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,9 +20,9 @@ function readJson(file) {
   }
 }
 
-// Never builds inline: a detached child rebuilds, debounced by a marker file.
+// Never builds inline: a detached child rebuilds, debounced per cwd by a marker file.
 function refresh(dataDir, cwd) {
-  const marker = join(dataDir, 'roster.refresh');
+  const marker = join(dataDir, `roster.refresh.${createHash('sha256').update(cwd).digest('hex').slice(0, 12)}`);
   try {
     if (Date.now() - statSync(marker).mtimeMs < REFRESH_DEBOUNCE_MS) return false;
   } catch {}

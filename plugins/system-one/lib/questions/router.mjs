@@ -124,6 +124,8 @@ export function gates(answers) {
 // Two cookbook passes over the roster. Never throws; a provider failure comes back as `error` with no picks.
 export async function suggest({ prompt, roster, sessionId = null, feature = 'router', budget = () => true, timeoutMs = 1500 }) {
   const out = { picks: [], probs: {}, unsettled: false, hint: null, usd: 0, error: null };
+  const skip = skipReason(prompt);
+  if (skip) return { ...out, skip };
   const list = usable(roster);
   if (!list.length) return { ...out, skip: 'no roster' };
   const request = String(prompt ?? '').slice(0, PROMPT_CHARS);
