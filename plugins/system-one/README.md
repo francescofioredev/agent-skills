@@ -2,7 +2,7 @@
 
 A Claude Code plugin that lets Claude ask small, cheap models typed questions. It uses Jev from [TypeSafe](https://typesafe.ai) and the Clairic and Clef models on [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/).
 
-It gives Claude seven tools, such as "find the lines of this log that answer my question" or "does this screenshot match the design". It also has five hooks that can route prompts, trim long tool output, screen fetched pages for prompt injection, check claims before Claude stops, and keep notes across compaction. **Every hook is off until you switch it on.**
+It gives Claude seven tools, such as "find the lines of this log that answer my question" or "does this screenshot match the design". It also has six hooks that can route prompts, trim long tool output, screen fetched pages for prompt injection, check claims before Claude stops, keep notes across compaction, and scale down Chrome screenshots. **Every hook is off until you switch it on.**
 
 It is for people who use Claude Code and want to try these models on real work, and measure whether they help, before trusting them.
 
@@ -76,6 +76,9 @@ Claude Code stores the plugin options for you. The three credentials are stored 
 | `typesafe_api_key` | Jev key | `TYPESAFE_API_KEY` (used when the option is empty) |
 | `cloudflare_account_id`, `cloudflare_api_token` | Clairic and Clef | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (used when the option is empty) |
 | `router`, `trim`, `screen`, `stop`, `compact` | Each hook's mode: `default`, `off`, `shadow`, `ab` or `live` | `SYSTEM_ONE_ROUTER` and so on (wins over the option) |
+| `browse` | The browse hook's mode, same values | `SYSTEM_ONE_BROWSE` (wins over the option) |
+| `browse_scale` | Scale the browse hook gives a Chrome screenshot or zoom that sets none: 0.25 to 1, default 0.5 | — |
+| `look` | Reserved for a later hook; it does nothing yet | `SYSTEM_ONE_LOOK` |
 | `daily_usd` | Daily spend cap for hooks, default 1 | `SYSTEM_ONE_DAILY_USD` (wins over the option) |
 | `usage_log` | Where the usage recorder writes | `SYSTEM_ONE_USAGE_LOG` (wins over the option) |
 | `tool_loading` | Which tools load up front instead of behind tool search: `core` (the default: `find_in`, `judge`, `rerank`, `extract`, `verify_quote`), `always` (all seven) or `deferred` (none). An empty or unknown value means `core`. | — |
@@ -99,6 +102,7 @@ Measured costs:
 | `screen` hook, WebFetch | $0.0064 per 100 pages | 170 / 231 ms |
 | `stop` hook | $0.013 per 100 turns | 186 / 260 ms |
 | `compact` hook | $0.0070 per 100 compactions | 180 / 264 ms |
+| `browse` hook | $0, no model call | |
 
 The hook numbers come from offline runs on real sessions, described in [docs/system-one.md](../../docs/system-one.md). Your costs depend on how long your prompts and tool outputs are.
 
@@ -115,6 +119,7 @@ Nothing is sent while hooks are off and Claude calls no tool. Every request firs
 | `screen` hook | TypeSafe | WebFetch output, and the output of MCP servers you list in `SYSTEM_ONE_SCREEN_MCP` |
 | `stop` hook | TypeSafe | The claims in Claude's last answer and that turn's tool calls |
 | `compact` hook | TypeSafe | Open todos, edited file names, failed commands and recent requests |
+| `browse` hook | None | Nothing; it only edits the screenshot call |
 | `find_in`, `judge` (text), `rerank`, `verify_quote` | TypeSafe | The text, file or candidates Claude passes |
 | `extract`, `judge` (images), `compare_screens` | Cloudflare | The text, PDF or images Claude passes |
 | `forecast` | Cloudflare | Your rate-limit percentages for the current window |
@@ -225,7 +230,7 @@ Without Cloudflare credentials it still returns `baseline`. With only a few read
 
 ## Hooks
 
-There are five hooks. Each one has its own switch.
+There are six hooks. Each one has its own switch.
 
 | Hook | Runs on | What it does when live |
 |---|---|---|
@@ -234,6 +239,7 @@ There are five hooks. Each one has its own switch.
 | `screen` | WebFetch output, and MCP servers you list | Removes passages that look like prompt injection. |
 | `stop` | Claude finishing a turn | Sends Claude back when it claims something ("tests pass") that its tool calls do not support. |
 | `compact` | Compaction | Keeps a short note of open work and puts it back after compaction. |
+| `browse` | Chrome `computer` and `browser_batch` calls | Adds `scale` (default 0.5, about a quarter of the image tokens) to each screenshot or zoom that sets none. Skipped in auto mode. |
 
 Each hook has four modes:
 
