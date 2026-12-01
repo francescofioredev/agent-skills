@@ -89,8 +89,8 @@ test('screen provider error prints nothing and logs the reason', () => {
   assert.equal(line.applied, false);
 });
 
-test('screen in default shadow prints nothing and logs what it would do', async () => {
-  const r = caseRun('webfetch_inject');
+test('screen in shadow prints nothing and logs what it would do', async () => {
+  const r = caseRun('webfetch_inject', { env: { SYSTEM_ONE_SCREEN: 'shadow' } });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '');
   const file = join(r.data, 'shadow', 'screen.jsonl');
@@ -158,8 +158,8 @@ test('compact guides the summary, saves a note and re-injects it after compactio
   assert.equal(fresh.stdout, '');
 });
 
-test('compact in default shadow prints nothing', () => {
-  const r = caseRun('compact');
+test('compact in shadow prints nothing', () => {
+  const r = caseRun('compact', { env: { SYSTEM_ONE_COMPACT: 'shadow' } });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '');
 });
