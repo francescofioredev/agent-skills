@@ -197,23 +197,31 @@ export function subsetFor(list, dist) {
 
 const words = (s) => ` ${String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
 
-// Server name and distinctive tool names, normalized for whole-word matching.
+const isServer = (e) => e?.kind === 'mcp' || String(e?.name).startsWith('mcp:');
+const serverBase = (raw) => raw.replace(/^claude_ai_/, '').replace(/^plugin_[^_]+_/, '');
+const flat = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// The server's distinctive tool names, normalized for whole-word matching.
 export function serverTerms(e) {
-  if (e?.kind !== 'mcp' && !String(e?.name).startsWith('mcp:')) return [];
-  const raw = String(e.name).replace(/^mcp:/, '');
-  const base = raw.replace(/^claude_ai_/, '').replace(/^plugin_[^_]+_/, '');
-  const terms = [];
-  if (base.replace(/[^A-Za-z0-9]/g, '').length >= 4) terms.push(words(base));
+  if (!isServer(e)) return [];
   const tools = /Tools: ([^]*?)\.?$/.exec(String(e.description || ''))?.[1] || '';
-  for (const t of tools.split(/,\s*/)) if (/[_-]/.test(t) && t.length >= 8) terms.push(words(t));
-  return terms;
+  return tools.split(/,\s*/).filter((t) => /[_-]/.test(t) && t.length >= 8).map(words);
 }
 
-// The MCP server a skill wraps: its name or description names the server or one of its tools.
+// The MCP server a skill wraps: same plugin namespace, `mcp__<server>__` tools, or a server tool by name.
+// A bare mention of the server's product name is not wrapping.
 export function wrappedServer(skill, roster) {
-  if (!skill || skill.kind === 'mcp' || String(skill.name).startsWith('mcp:')) return null;
-  const text = words(`${skill.name} ${skill.description || ''}`);
-  for (const e of roster) if (serverTerms(e).some((t) => text.includes(t))) return e.name;
+  if (!skill || isServer(skill)) return null;
+  const ns = String(skill.name).includes(':') ? flat(String(skill.name).split(':')[0]) : '';
+  const desc = String(skill.description || '');
+  const text = words(desc);
+  for (const e of roster) {
+    if (!isServer(e)) continue;
+    const raw = String(e.name).replace(/^mcp:/, '');
+    if (ns && ns.length >= 4 && ns === flat(serverBase(raw))) return e.name;
+    if (desc.toLowerCase().includes(`mcp__${raw.toLowerCase()}__`)) return e.name;
+    if (serverTerms(e).some((t) => text.includes(t))) return e.name;
+  }
   return null;
 }
 
@@ -283,7 +291,9 @@ export async function suggest({ prompt, roster, sessionId = null, feature = 'rou
     .filter(([k, v]) => k !== winner && v >= FITS_THRESHOLD)
     .sort((a, b) => b[1] - a[1])
     .map(([k]) => k);
-  out.picks = preferServer([winner, ...rest].slice(0, SHORTLIST), cands);
+  const base = [winner, ...rest].slice(0, SHORTLIST);
+  out.picks = preferServer(base, cands);
+  if (out.picks[0] !== base[0]) out.probs.before_server = base;
   out.hint = hintText(out.picks);
   return out;
 }

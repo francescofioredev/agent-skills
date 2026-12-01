@@ -191,17 +191,20 @@ test('subsetFor keeps the settled category and uncategorized entries', () => {
   assert.equal(subsetFor(categorized, {}), null);
 });
 
-test('wrappedServer finds the server a skill names, by server or tool name', () => {
+test('wrappedServer needs a namespace, mcp__ prefix or tool name, not a product mention', () => {
   const linear = categorized.find((e) => e.name === 'mcp:claude_ai_Linear');
-  const byName = { name: 'issue-triage', kind: 'skill', description: 'Triage new Linear issues by priority.' };
+  const figma = { name: 'mcp:plugin_figma_figma', kind: 'mcp', description: 'MCP server plugin_figma_figma.' };
+  const byNs = { name: 'figma:figma-use', kind: 'skill', description: 'Load before every write call.' };
+  const byPrefix = { name: 'issue-triage', kind: 'skill', description: 'Read before the first mcp__claude_ai_Linear__* call.' };
   const byTool = { name: 'tracker', kind: 'skill', description: 'Wraps list_issues and save_comment for weekly reports.' };
-  const other = { name: 'linearize', kind: 'skill', description: 'Make a curve straight.' };
-  assert.equal(wrappedServer(byName, [linear]), 'mcp:claude_ai_Linear');
+  const mention = { name: 'planner', kind: 'skill', description: 'Plans waves and tracks them in Linear.' };
+  assert.equal(wrappedServer(byNs, [linear, figma]), 'mcp:plugin_figma_figma');
+  assert.equal(wrappedServer(byPrefix, [linear]), 'mcp:claude_ai_Linear');
   assert.equal(wrappedServer(byTool, [linear]), 'mcp:claude_ai_Linear');
-  assert.equal(wrappedServer(other, [linear]), null);
+  assert.equal(wrappedServer(mention, [linear, figma]), null);
   assert.equal(wrappedServer(linear, [linear]), null);
-  assert.deepEqual(preferServer(['issue-triage', 'xlsx'], [byName, linear, roster[1]]), ['mcp:claude_ai_Linear', 'issue-triage', 'xlsx']);
-  assert.deepEqual(preferServer(['issue-triage'], [byName, roster[1]]), ['issue-triage']);
+  assert.deepEqual(preferServer(['issue-triage', 'xlsx'], [byPrefix, linear, roster[1]]), ['mcp:claude_ai_Linear', 'issue-triage', 'xlsx']);
+  assert.deepEqual(preferServer(['issue-triage'], [byPrefix, roster[1]]), ['issue-triage']);
 });
 
 test('categorize asks once per new entry and reuses the cache', async () => {
