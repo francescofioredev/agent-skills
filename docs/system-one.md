@@ -57,4 +57,26 @@ Spend: every provider call writes a line with its cost to `<data>/calls-<UTC dat
 
 <!-- measure -->
 
+The scripts live in `plugins/system-one/eval/` and run with Node 22. Datasets and run results stay on this machine, in `~/.local/share/system-one/eval/`; nothing mined from transcripts goes into the repo.
+
+| Script | What it gives |
+|---|---|
+| `mine.mjs --workspace <cwd>` | Mines the transcripts of each workspace into `router.jsonl` (each prompt with the skills and MCP tools used after it) and `trimmer.jsonl` (each tool output with the lines Claude referenced next). |
+| `score-router.mjs --impl <module>` | Scores a router against `router.jsonl`: top-1 and top-3 hits, wrong and needless loads, latency and cost. |
+| `score-trim.mjs --impl <module>` | Scores a trimmer against `trimmer.jsonl`: share of characters removed, recall of the lines Claude later referenced, latency. |
+| `shadow-report.mjs [--since <date>]` | Per feature, from the shadow and calls logs: p50 and p95 time, error rate (budget stops counted apart), spend per day, and the shadow → ab gate. |
+| `cost-per-task.mjs --workspace <cwd>` | Cost per successful task, split by each feature's arm, and the ab → live gate. |
+| `backtest-forecast.mjs` | Backtests the rate-limit forecast: burn rate and seasonal naive (`lib/forecast-baseline.mjs`) against Clairic. |
+
+A task is one real prompt and everything until the next one, subagent cost included. It succeeded unless the next prompt is a correction (Jev `correction` above 0.6); the last task of a session has no verdict. Prompts are redacted of keys and tokens before Jev sees them.
+
+The status line appends a row each time a rate-limit percentage changes to `~/.claude/usage/rate-limits.jsonl`, which the forecast backtest reads.
+
 ## Going live
+
+A feature moves one mode at a time, and only on numbers from the scripts above.
+
+1. `shadow` → `ab`: the offline scorer passes, and `shadow-report.mjs` shows an error rate at or below 2% (budget stops excluded), p95 within the hook's timeout, and spend under the daily cap.
+2. `ab` → `live`: set `SYSTEM_ONE_<FEATURE>=ab` (or `config.json`) in the test workspaces for about a week. Sessions split by the session id hash. The feature goes `live` when `cost-per-task.mjs` shows a lower cost per successful task in the live arm and a success rate that is not worse, over at least 100 tasks per arm.
+
+Anything worse, or too few tasks, keeps the feature where it is.
