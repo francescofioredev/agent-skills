@@ -80,6 +80,12 @@ test('extract maps JSON-style type names to Clairic types', async () => {
   assert.match(count, /"integer":true/);
 });
 
+test('extract gives a list without items text items', async () => {
+  const r = await extract.handler({ text: 'a, b', fields: { tags: { type: 'list' } } });
+  assert.equal(r.ok, undefined, JSON.stringify(r));
+  assert.equal(bodies[0].fields.tags.items, 'text');
+});
+
 test('extract rejects an unknown field type with a tool error', async () => {
   const r = await extract.handler({ text: 'x', fields: { a: { type: 'text' }, b: { type: 'uuid' } } });
   assert.equal(r.ok, false);

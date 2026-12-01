@@ -44,6 +44,8 @@ function spec(f, path, errors) {
   const out = { ...f, ...alias };
   if (typeof f.items === 'string') out.items = (TYPE_ALIASES[f.items] || { type: f.items }).type;
   else if (f.items && typeof f.items === 'object') out.items = spec(f.items, `${path}.items`, errors);
+  // The API rejects a list without items with a 422; text is what such a list almost always means.
+  else if (out.type === 'list') out.items = 'text';
   if (f.properties && typeof f.properties === 'object') {
     out.properties = Object.fromEntries(Object.entries(f.properties).map(([k, v]) => [k, spec(v, `${path}.${k}`, errors)]));
   }
@@ -102,7 +104,7 @@ export default {
     properties: {
       fields: {
         type: 'object',
-        description: 'Map of field name to a Clairic field spec, e.g. {"total": {"type": "number", "instructions": "Invoice total"}}. A list without max_items stops at 10 items; capped: true means rerun with a higher max_items.',
+        description: 'Map of field name to a Clairic field spec, e.g. {"total": {"type": "number", "instructions": "Invoice total"}}. A list without items holds text; without max_items it stops at 10 items; capped: true means rerun with a higher max_items.',
         additionalProperties: { type: 'object', properties: { type: { type: 'string', enum: ACCEPTED_TYPES } }, required: ['type'] },
       },
       text: { type: 'string', description: 'Text to read.' },
