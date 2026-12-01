@@ -82,7 +82,7 @@ Claude Code stores the plugin options for you. The three credentials are stored 
 
 Credentials are read when a call is made and are never logged.
 
-A tool loaded up front puts its full schema in every request. Measured on Claude Code 2.1.322 with Sonnet, against `deferred`: `core` adds 2,029 input tokens and `always` 2,686. `deferred` itself adds 331 over no plugin. A deferred tool adds only its name until Claude finds it through tool search.
+A tool loaded up front puts its full schema in every request. Measured as the input tokens of a `claude -p` run that calls no tool, on Claude Code 2.1.322 with Sonnet, against `deferred`: `core` adds 2,029 input tokens and `always` 2,686. `deferred` itself adds 331 over no plugin. A deferred tool adds only its name until Claude finds it through tool search.
 
 ## Costs
 

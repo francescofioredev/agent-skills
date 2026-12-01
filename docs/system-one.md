@@ -14,7 +14,7 @@ By default the first five below load up front: `tools/list` marks them with `_me
 
 | Tool | Model | What it does |
 |---|---|---|
-| `find_in` | Jev | Numbers the lines of a file or text and asks, in windows of 255 lines, which lines answer the query and whether any does. Returns `found`, `not here` (below 0.35) or `unsettled`, with line ranges and their text. |
+| `find_in` | Jev | Numbers the lines of a file or text and asks, in windows of 255 lines, which lines answer the query and whether any does. Returns `found`, `not here` (below 0.35) or `unsettled`, with line ranges and their text. At most 64 windows (16,320 lines). |
 | `judge` | Jev for text, Clef for images | One yes/no (Noul), pick (Choice, options shuffled) or score, with probabilities and an `unsettled` flag. |
 | `rerank` | Jev | A BM25 shortlist of 30 in code, then one yes/no per candidate; returns the top `top_k` with `p_match`. |
 | `extract` | clairic-flash, then clairic | Typed fields from text, PDFs or images. Plain scalar fields go as one object; each field reports `value`, `p_null` and `confidence`. Falls back to `clairic` on an error, a truncated answer or confidence below 0.5. Lists default to 10 items (`max_items`); a full list reports `capped`. Field types are Clairic's (`text`, `number`, `date`, `boolean`, `enum`, `object`, `list`, ...); `string`, `integer`, `float` and `bool` are mapped, anything else is an error. At most 4 images plus PDF pages per call (4 MiB each, 8 MiB combined); more returns an error telling the caller to split. Capping cut a measured call from 7,218 to 2,661 input tokens and 963 to 604 ms, with the same answers. |
