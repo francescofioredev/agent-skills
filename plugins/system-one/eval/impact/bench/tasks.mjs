@@ -48,7 +48,7 @@ const specFile = () => F.spec({
   },
 });
 
-export const TASKS = [
+const BASE = [
   log('log-pool', 101, 'ERROR [db] connection pool exhausted: 50/50 in use, max_pool_size reached', F.symptoms.dbwait,
     'log root cause: database connection pool exhausted, hidden among timeouts', { all: [/pool/], any: [/exhaust|max|50\/50|limit|full/] }),
   log('log-tls', 102, 'ERROR [payments-client] certificate verify failed: certificate has expired host=payments.internal', F.symptoms.payments,
@@ -135,5 +135,35 @@ export const TASKS = [
     grade: { all: [/64[.,]90?\b/] } },
 ];
 
-export const TYPES = ['log', 'extract', 'design', 'triage', 'choice', 'large'];
+const shots = (dir, from, n) => () => Object.fromEntries(Array.from({ length: n }, (_, k) => {
+  const f = `${from}-${String(k + 1).padStart(2, '0')}.png`;
+  return [`${dir}/${f}`, copy(`hard/${f}`)];
+}));
+
+// Hard tier: kept only where the pilot showed the task costs or fails more than a base task.
+const HARD = [
+  { id: 'big-log-flag', type: 'big', what: 'big log: a flag rollout behind payment errors, among flag and payment noise',
+    files: () => ({ 'service.log': F.serviceLog({ seed: 201, extra: F.flagNoise, lag: 300, at: 0.71,
+      cause: 'INFO  [flags] payments.v2_router rollout 100% (was 5%)',
+      symptom: (g) => `ERROR [payments] capture failed for order ${g.int(100000, 999999)}: upstream returned 502` }) }),
+    prompt: `service.log covers one day of a backend service. Payment captures start failing partway through. What change caused it? ${END}`,
+    grade: { all: [/v2_router|v2 router|v2-router/] } },
+
+  { id: 'images-odd-build', type: 'images', what: '12 checkout screenshots: the one with a different shipping charge',
+    files: shots('screens', 'checkout', 12),
+    prompt: `screens/ holds 12 screenshots of the checkout page from 12 test orders. Shipping should cost the same on every one. Which screenshot shows a different shipping charge, and what is it? ${END}`,
+    grade: { all: [/08/, /4[.,]50/] } },
+  { id: 'images-error-rate', type: 'images', what: '12 dashboard screenshots: highest error rate, not highest error count',
+    files: shots('dashboards', 'region', 12),
+    prompt: `dashboards/ holds one screenshot of edge traffic per region. Which region has the highest error rate, errors divided by requests? ${END}`,
+    grade: { all: [/oslo/], none: [/frankfurt/] } },
+  { id: 'images-receipts', type: 'images', what: '15 receipt screenshots: which were paid in cash, with a cashback decoy',
+    files: shots('receipts', 'receipt', 15),
+    prompt: `receipts/ holds 15 receipt screenshots. Which receipts were paid in cash? List the file numbers. ${END}`,
+    grade: { all: [/\b0?4\b/, /\b0?9\b/, /\b13\b/], none: [/\b11\b/] } },
+];
+
+export const TASKS = [...BASE.map((t) => ({ ...t, tier: 'base' })), ...HARD.map((t) => ({ ...t, tier: 'hard' }))];
+
+export const TYPES = ['log', 'extract', 'design', 'triage', 'choice', 'large', 'big', 'images'];
 export const taskById = (id) => TASKS.find((t) => t.id === id);

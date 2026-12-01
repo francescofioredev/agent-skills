@@ -14,7 +14,7 @@ const rng = (seed) => {
 const iso = (ms) => new Date(ms).toISOString();
 
 // A day of service logs: background noise, benign errors, one root cause and the symptoms it causes.
-export function serviceLog({ seed, lines = 16000, cause, symptom, at = 0.62, start = '2026-03-04T06:00:00Z' }) {
+export function serviceLog({ seed, lines = 16000, cause, symptom, at = 0.62, start = '2026-03-04T06:00:00Z', extra = [], lag = 0 }) {
   const g = rng(seed);
   const routes = ['GET /api/orders', 'POST /api/orders', 'GET /api/orders/:id', 'GET /api/customers/:id', 'POST /api/payments', 'GET /healthz', 'GET /api/catalog'];
   const comps = ['http', 'worker', 'scheduler', 'cache', 'db', 'queue'];
@@ -27,7 +27,8 @@ export function serviceLog({ seed, lines = 16000, cause, symptom, at = 0.62, sta
     () => `ERROR [metrics] push to collector failed: timeout after 5s (will retry)`,
     () => `WARN  [cache] miss ratio ${g.int(8, 19)}% over last minute`,
   ];
-  const weights = [40, 25, 15, 8, 4, 4, 4];
+  noise.push(...extra.map((f) => () => f(g)));
+  const weights = [40, 25, 15, 8, 4, 4, 4, ...extra.map(() => 3)];
   const total = weights.reduce((a, b) => a + b, 0);
   const t0 = Date.parse(start);
   const step = (18 * 3600 * 1000) / lines;
@@ -36,7 +37,7 @@ export function serviceLog({ seed, lines = 16000, cause, symptom, at = 0.62, sta
   for (let i = 0; i < lines; i++) {
     const ts = iso(t0 + i * step + g.int(0, Math.floor(step / 2)));
     if (i === causeAt) { out.push(`${ts} ${cause}`); continue; }
-    if (i > causeAt && g.r() < 0.18) { out.push(`${ts} ${symptom(g)}`); continue; }
+    if (i > causeAt + lag && g.r() < 0.18) { out.push(`${ts} ${symptom(g)}`); continue; }
     let x = g.r() * total;
     let k = 0;
     while ((x -= weights[k]) > 0) k++;
@@ -247,3 +248,53 @@ export const RENDERED = {
   'landing-demo.png': { html: () => landing({ buttons: ['Start free'] }) },
   'landing-cards.png': { html: () => landing({ cards: ['Shared calendars', 'Smart reminders'], primary: '#2557d6' }) },
 };
+
+// Hard tier: text sized past Read's 2,000-line window but inside find_in's 16,320 lines and 4 MiB.
+export const flagNoise = [
+  (g) => `INFO  [flags] ${g.pick(['search.fuzzy_match', 'checkout.new_button', 'emails.weekly_digest', 'profile.avatar_crop'])} rollout ${g.pick([10, 25, 50, 100])}% (was ${g.pick([0, 5, 10])}%)`,
+  (g) => `ERROR [payments] capture retry ${g.int(1, 3)}/3 for order ${g.int(100000, 999999)}: card declined (customer)`,
+  (g) => `WARN  [payments] 3ds challenge timed out for order ${g.int(100000, 999999)}`,
+];
+
+const shotCss = `body{padding:36px 48px;width:804px}h2{font-size:24px;margin:0 0 6px}.sub{color:#666;font-size:14px;margin-bottom:22px}
+table{border-collapse:collapse;width:100%;font-size:16px}td{padding:9px 4px;border-bottom:1px solid #eee}td:last-child{text-align:right}
+.tot td{font-weight:700;font-size:18px;border-bottom:none}.btn{margin-top:22px;background:#1f7a4d;color:#fff;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:600}`;
+
+export function checkoutHtml(i, shipping = '4.90') {
+  const g = rng(500 + i);
+  const items = Array.from({ length: g.int(1, 3) }, () => [g.pick(['Linen shirt', 'Wool socks', 'Canvas tote', 'Leather belt', 'Rain jacket']), g.int(1200, 8900) / 100]);
+  const sub = items.reduce((s, [, p]) => s + p, 0);
+  return page(`<h2>Checkout</h2><div class="sub">Order ${g.int(40000, 49999)} · ${g.pick(['Anna K.', 'Luca M.', 'Jonas P.', 'Mia R.'])}</div><table>
+${items.map(([n, p]) => `<tr><td>${n}</td><td>€${p.toFixed(2)}</td></tr>`).join('')}
+<tr><td>Shipping</td><td>€${shipping}</td></tr><tr class="tot"><td>Total</td><td>€${(sub + Number(shipping)).toFixed(2)}</td></tr></table><span class="btn">Pay now</span>`, shotCss);
+}
+
+export const REGIONS = [['Dublin', 182000, 1270], ['Frankfurt', 410000, 4900], ['Madrid', 96000, 710], ['Milan', 121000, 1080], ['Oslo', 52000, 1840], ['Paris', 265000, 3020],
+  ['Prague', 64000, 560], ['Stockholm', 88000, 930], ['Vienna', 73000, 640], ['Warsaw', 99000, 1150], ['Zurich', 57000, 690], ['Lisbon', 61000, 820]];
+
+export function regionHtml(i) {
+  const [name, req, err] = REGIONS[i - 1];
+  const card = (k, v) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+  return page(`<header>Edge traffic · ${name} · last 24 h</header><div class="row">${card('Requests', req.toLocaleString('en-US'))}${card('Errors', err.toLocaleString('en-US'))}${card('p95 latency', `${180 + i * 7} ms`)}</div>`,
+  `header{padding:20px 32px;font-size:22px;font-weight:700;border-bottom:1px solid #eee}.row{display:flex;gap:20px;padding:28px 32px}
+.kpi{flex:1;border:1px solid #e5e5e5;border-radius:10px;padding:18px}.k{color:#666;font-size:14px}.v{font-size:32px;font-weight:700;margin:6px 0}`);
+}
+
+export const CASH = [4, 9, 13];
+
+export function receiptHtml(i) {
+  const g = rng(700 + i);
+  const items = Array.from({ length: g.int(2, 5) }, () => [g.pick(['Milk 1L', 'Bread', 'Apples 1kg', 'Coffee beans', 'Pasta', 'Olive oil', 'Eggs x6']), g.int(90, 1290) / 100]);
+  const tot = items.reduce((s, [, p]) => s + p, 0);
+  const pay = CASH.includes(i) ? ['Cash', `€${(Math.ceil(tot / 5) * 5).toFixed(2)}`] : [`Card ****${g.int(1000, 9999)}`, `€${tot.toFixed(2)}`];
+  const extra = i === 11 ? '<tr><td>Cashback</td><td>€20.00</td></tr>' : '';
+  return page(`<h2>Corner Market</h2><div class="sub">Receipt ${g.int(100000, 999999)} · 2026-05-${String(i + 3).padStart(2, '0')} · Cashier: ${g.pick(['Ines', 'Paul', 'Rosa'])}</div><table>
+${items.map(([n, p]) => `<tr><td>${n}</td><td>€${p.toFixed(2)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td>€${tot.toFixed(2)}</td></tr>
+<tr><td>Paid with ${pay[0]}</td><td>${pay[1]}</td></tr>${extra}</table>`, shotCss.replace('width:804px', 'width:420px'));
+}
+
+const pad2 = (i) => String(i).padStart(2, '0');
+Object.assign(RENDERED,
+  Object.fromEntries(Array.from({ length: 12 }, (_, k) => [`hard/checkout-${pad2(k + 1)}.png`, { html: () => checkoutHtml(k + 1, k + 1 === 8 ? '4.50' : '4.90'), size: '900,600' }])),
+  Object.fromEntries(Array.from({ length: 12 }, (_, k) => [`hard/region-${pad2(k + 1)}.png`, { html: () => regionHtml(k + 1), size: '900,300' }])),
+  Object.fromEntries(Array.from({ length: 15 }, (_, k) => [`hard/receipt-${pad2(k + 1)}.png`, { html: () => receiptHtml(k + 1), size: '520,520' }])));
