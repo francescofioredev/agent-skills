@@ -96,7 +96,7 @@ test('claudeArgs loads the plugin only on the on arm', () => {
 
 test('childEnv drops the parent session wiring and modeEnv maps modes', () => {
   const env = childEnv({ PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', VSCODE_PID: '1', TERM_PROGRAM: 'x' }, { A: 'b' });
-  assert.deepEqual(env, { PATH: '/bin', A: 'b' });
+  assert.deepEqual(env, { PATH: '/bin', ENABLE_CLAUDEAI_MCP_SERVERS: 'false', A: 'b' });
   assert.deepEqual(modeEnv('router=live, trim=shadow'), { SYSTEM_ONE_ROUTER: 'live', SYSTEM_ONE_TRIM: 'shadow' });
   assert.deepEqual(modeEnv(''), {});
 });

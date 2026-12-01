@@ -58,20 +58,20 @@ Overall, subagents run 3.44 per task [1.20, 7.35] and cost $8.00 per task [5.36,
 
 24 tasks, 4 per type: root cause in a long log, extraction from a PDF or screenshot, design-vs-built differences between two screenshots, issue triage by meaning, tool choice (claim checks, picking one note out of 41, classifying tickets), and one fact in a large YAML, CSV, JSON or Markdown file. Every fixture is synthetic: text fixtures are generated from a fixed seed, images and PDFs are rendered once from synthetic HTML and committed. Each prompt asks for a final `ANSWER:` line, graded by case-insensitive regexes (must match, any of, must not match).
 
-Each run starts in a fresh directory with `claude -p --restricted --no-session-persistence --permission-mode dontAsk`, the same model, budget and built-in tools on both arms. The on arm adds `--plugin-dir` and allows the system-one MCP tools. The runner records cost, turns, wall time, tokens, plugin calls and plugin spend per run, and reports per arm with a paired task bootstrap on the on − off difference.
+Each run starts in a fresh directory with `claude -p --restricted --no-session-persistence --permission-mode dontAsk` and claude.ai connectors off, the same model, budget and built-in tools on both arms. The on arm adds `--plugin-dir` and allows the system-one MCP tools. The runner records cost, turns, wall time, tokens, plugin calls and plugin spend per run, and reports per arm with a paired task bootstrap on the on − off difference.
 
 ### Pilot
 
-3 tasks (one log, one design, one extract) × 2 arms × 1 run, sonnet, `--max-budget-usd 1`.
+3 tasks (one log, one design, one extract) × 2 arms × 1 run, sonnet.
 
 | arm | runs | success | $/run | turns | wall |
 |---|---|---|---|---|---|
-| off | 3 | 1/3 | 1.48 | 3.0 | 16.9 s |
-| on | 3 | 0/3 | 2.34 | 3.3 | 18.9 s |
+| off | 3 | 3/3 | 0.036 | 4.7 | 10.6 s |
+| on | 3 | 3/3 | 0.041 | 4.3 | 10.8 s |
 
-The pilot is **not a result**. 5 of 6 runs stopped on the budget cap, at $1.80 to $3.41, with a few thousand visible tokens. The plugin loaded on every on run but was called 0.33 times per run. The cost sits in the second API call of each run, which writes a one-hour cache entry of 200k–450k tokens that the run's own usage does not explain, and in the cap being checked only after a call returns.
+The pilot is a cost check, not a result: 3 tasks, and the plugin loaded on every on run but was not called. A first pilot cost $1.48 to $2.34 per run because claude.ai connectors survive `--restricted` and add their full tool schemas, about 450k tokens, to the second API call of every run. The runner now sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`; the plugin's own MCP server still connects.
 
-Full-run estimate at the pilot's mean ($1.91 and 17.9 s per run): 144 runs (24 × 2 × 3), about $275 and 0.36 h at concurrency 2. This is inflated by the cache issue above; resolve it before a full run.
+Full-run estimate at the pilot's mean ($0.0385 and 10.7 s per run): 144 runs (24 × 2 × 3), about $5.54 and 0.21 h at concurrency 2.
 
 ## Rerun
 
@@ -101,5 +101,5 @@ Transcripts are read from the standard Claude Code projects dir; pass `--project
 - **List prices.** Costs are what the tokens would cost at list price, not what a subscription pays.
 - **Success is a proxy.** A correction in the next prompt marks failure; silence marks success.
 - **Arms by hash.** Sessions from before the hooks logged their arm fall back to the hook's hash. The report counts each source.
-- **Benchmark cost.** Until the cache-write issue is understood, benchmark cost per run reflects the CLI, not the plugin.
+- **Benchmark cost.** Most of a run's cost is the CLI's own system prompt and tools, the same on both arms; only the difference speaks to the plugin.
 - **Small benchmark.** 24 tasks detect only large differences; three runs per task per arm is the planned minimum.
