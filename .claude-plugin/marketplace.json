@@ -1,7 +1,11 @@
 {
   "name": "francesco-skills",
-  "owner": { "name": "Francesco Fiore" },
-  "metadata": { "description": "Francesco Fiore agent skills, packaged as plugins." },
+  "owner": {
+    "name": "Francesco Fiore"
+  },
+  "metadata": {
+    "description": "Francesco Fiore agent skills, packaged as plugins."
+  },
   "plugins": [
     {
       "name": "brand-studio",
@@ -9,12 +13,14 @@
       "description": "Brand identity toolkit: strategy, logo, colour, type, mockups, tokens and asset kit.",
       "version": "0.1.1",
       "strict": false,
-      "skills": ["./skills/brand-identity"]
+      "skills": [
+        "./skills/brand-identity"
+      ]
     },
     {
       "name": "system-one",
       "source": "./plugins/system-one",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Small typed models (Jev, Clairic, Clef) inside Claude Code: MCP tools and hooks that run in shadow until switched on, with a daily spend cap."
     }
   ]

@@ -1,6 +1,6 @@
 {
   "name": "system-one",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "System One models (Jev, Clairic, Clef) as MCP tools and shadow-mode hooks for Claude Code.",
   "author": {
     "name": "Francesco Fiore"
