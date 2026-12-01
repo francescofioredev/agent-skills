@@ -18,15 +18,22 @@ const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 export const FLAGS = {
   list: false, render: false, estimate: false, 'dry-run': false, json: false,
-  tasks: '', arms: 'on,off', runs: '1', out: '', work: '', model: 'sonnet', 'max-budget-usd': '1',
-  modes: '', tools: 'Read,Grep,Glob', concurrency: '2', timeout: '600', claude: 'claude', chrome: process.env.CHROME || CHROME,
+  tasks: '', arms: 'on,off', runs: '1', out: '', work: '', model: 'sonnet', models: '', 'max-budget-usd': '1', 'max-total-usd': '0',
+  modes: '', tools: 'Read,Grep,Glob,Bash,Skill,ToolSearch', concurrency: '2', force: false, rows: '', timeout: '600', claude: 'claude', chrome: process.env.CHROME || CHROME,
   plugin: PLUGIN, seed: '1', boot: '2000', bare: false,
 };
 
+// `--tasks base`, `--tasks hard` or a list of ids, mixable.
 export function selectTasks(spec) {
   if (!spec) return TASKS;
-  return spec.split(',').map((id) => taskById(id.trim()) ?? (() => { throw new Error(`unknown task ${id}`); })());
+  return [...new Set(spec.split(',').map((s) => s.trim()).filter(Boolean).flatMap((id) => {
+    const tier = TASKS.filter((t) => t.tier === id);
+    if (tier.length) return tier;
+    return [taskById(id) ?? (() => { throw new Error(`unknown task ${id}`); })()];
+  }))];
 }
+
+export const modelsOf = (o) => (o.models || o.model).split(',').map((s) => s.trim()).filter(Boolean);
 
 export function prepare(task, dir, fixtures = FIXTURES) {
   fs.mkdirSync(dir, { recursive: true });
@@ -59,10 +66,10 @@ export function childEnv(base, extra = {}) {
   return { ...env, ENABLE_CLAUDEAI_MCP_SERVERS: 'false', ...extra };
 }
 
-export function claudeArgs(task, arm, o) {
+export function claudeArgs(task, arm, o, model = o.model) {
   const a = ['-p', task.prompt, '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
     // --restricted drops user settings but keeps --plugin-dir MCP; --strict-mcp-config would drop it too.
-    '--restricted', '--permission-mode', 'dontAsk', '--model', o.model, '--max-budget-usd', String(o['max-budget-usd']),
+    '--restricted', '--permission-mode', 'dontAsk', '--model', model, '--max-budget-usd', String(o['max-budget-usd']),
     '--tools', o.tools, '--allowedTools', o.tools];
   // --bare skips hooks, plugin sync, auto-memory and CLAUDE.md discovery; it needs ANTHROPIC_API_KEY.
   if (o.bare) a.push('--bare');
@@ -75,14 +82,18 @@ export function plan(o) {
   const arms = o.arms.split(',').map((s) => s.trim()).filter(Boolean);
   const runs = Number(o.runs);
   const jobs = [];
-  for (let r = 1; r <= runs; r++) for (const t of tasks) for (const arm of arms) jobs.push({ task: t, arm, run: r, key: `${t.id}.${arm}.${r}` });
+  for (let r = 1; r <= runs; r++) for (const model of modelsOf(o)) for (const t of tasks) for (const arm of arms) jobs.push({ task: t, arm, run: r, model, key: `${t.id}.${arm}.${model}.${r}` });
   return jobs;
 }
 
 // Reads a stream-json transcript: init facts, tool use, plugin spend from tool results, and the final result.
 export function parseStream(lines) {
-  const out = { plugins: [], mcp: [], tools: {}, plugin_usd: 0, plugin_calls: 0, result: null, text: '' };
+  const out = {
+    plugins: [], mcp: [], tools: {}, plugin_usd: 0, plugin_calls: 0, result: null, text: '',
+    plugin_tools: {}, toolsearch_calls: 0, toolsearch_found_plugin: false, skill_calls: 0, plugin_errors: 0,
+  };
   const names = new Map();
+  const flat = (c) => (Array.isArray(c) ? c.map((x) => x.text ?? '').join('') : String(c ?? ''));
   for (const line of lines) {
     let m;
     try { m = JSON.parse(line); } catch { continue; }
@@ -91,10 +102,21 @@ export function parseStream(lines) {
       out.mcp = (m.mcp_servers ?? []).map((s) => `${s.name}:${s.status}`);
     }
     for (const c of m.message?.content ?? []) {
-      if (c.type === 'tool_use') { names.set(c.id, c.name); out.tools[c.name] = (out.tools[c.name] ?? 0) + 1; }
+      if (c.type === 'tool_use') {
+        names.set(c.id, c.name);
+        out.tools[c.name] = (out.tools[c.name] ?? 0) + 1;
+        if (c.name.startsWith(MCP_PREFIX)) { const n = c.name.slice(MCP_PREFIX.length); out.plugin_tools[n] = (out.plugin_tools[n] ?? 0) + 1; }
+        if (c.name === 'ToolSearch') out.toolsearch_calls++;
+        if (c.name === 'Skill') out.skill_calls++;
+      }
+      if (c.type === 'tool_result' && names.get(c.tool_use_id) === 'ToolSearch') {
+        const refs = Array.isArray(c.content) ? c.content.map((x) => x.tool_name ?? '').join(' ') : '';
+        if (`${refs} ${flat(c.content)}`.includes(MCP_PREFIX)) out.toolsearch_found_plugin = true;
+      }
       if (c.type === 'tool_result' && names.get(c.tool_use_id)?.startsWith(MCP_PREFIX)) {
         out.plugin_calls++;
-        const text = Array.isArray(c.content) ? c.content.map((x) => x.text ?? '').join('') : String(c.content ?? '');
+        const text = flat(c.content);
+        if (c.is_error) out.plugin_errors++;
         try { out.plugin_usd += Number(JSON.parse(text).usd) || 0; } catch { /* error text */ }
       }
     }
@@ -109,13 +131,15 @@ export function rowOf(job, parsed, { wall_ms, logged_usd = null, exit = 0 }) {
   const u = r.usage ?? {};
   const g = grade(job.task.grade, parsed.text);
   return {
-    task: job.task.id, type: job.task.type, arm: job.arm, run: job.run,
+    task: job.task.id, type: job.task.type, tier: job.task.tier ?? 'base', model: job.model ?? null, arm: job.arm, run: job.run,
     success: g.success, answer_line: g.answer_line, missing: g.missing, forbidden: g.forbidden,
     cost_usd: r.total_cost_usd ?? null, num_turns: r.num_turns ?? null, duration_ms: r.duration_ms ?? null, wall_ms,
     input_tokens: u.input_tokens ?? null, output_tokens: u.output_tokens ?? null,
     cache_read_tokens: u.cache_read_input_tokens ?? null, cache_creation_tokens: u.cache_creation_input_tokens ?? null,
     plugin_usd: logged_usd ?? parsed.plugin_usd, plugin_calls: parsed.plugin_calls,
-    tools: parsed.tools, plugin_loaded: parsed.plugins.some((p) => /system-one/.test(p)), mcp: parsed.mcp,
+    tools: parsed.tools, plugin_tools: parsed.plugin_tools ?? {}, toolsearch_calls: parsed.toolsearch_calls ?? 0,
+    toolsearch_found_plugin: parsed.toolsearch_found_plugin ?? false, skill_calls: parsed.skill_calls ?? 0, plugin_errors: parsed.plugin_errors ?? 0,
+    plugin_loaded: parsed.plugins.some((p) => /system-one/.test(p)), mcp: parsed.mcp,
     error: r.is_error ? (r.subtype ?? 'error') : exit ? `exit ${exit}` : null,
   };
 }
@@ -131,7 +155,7 @@ function runOne(job, o, outDir) {
   fs.mkdirSync(path.dirname(raw), { recursive: true });
   const start = new Date();
   return new Promise((resolve) => {
-    const child = spawn(o.claude, claudeArgs(job.task, job.arm, o), { cwd: path.join(dir, 'task'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(o.claude, claudeArgs(job.task, job.arm, o, job.model), { cwd: path.join(dir, 'task'), env, stdio: ['ignore', 'pipe', 'pipe'] });
     const sink = fs.createWriteStream(raw);
     child.stdout.pipe(sink);
     let err = '';
@@ -151,13 +175,14 @@ function runOne(job, o, outDir) {
   });
 }
 
-async function pool(items, n, fn) {
+// `stop()` true ends the pool before the next item; items not started stay out of the result.
+async function pool(items, n, fn, stop = () => false) {
   const out = [];
   let i = 0;
   await Promise.all(Array.from({ length: Math.max(1, n) }, async () => {
-    while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); }
+    while (i < items.length && !stop()) { const k = i++; out[k] = await fn(items[k], k); }
   }));
-  return out;
+  return out.filter(Boolean);
 }
 
 const mean = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -223,14 +248,95 @@ export function markdown(sum, est) {
   return lines.join('\n');
 }
 
+// Rows written before models and tiers existed were all sonnet, base tier.
+export const modelOf = (r) => r.model ?? 'sonnet';
+export const tierOf = (r) => r.tier ?? 'base';
+const runUsd = (r) => (r.cost_usd ?? 0) + (r.plugin_usd ?? 0);
+
+// On-arm plugin adoption per model × task type: share of runs that called any plugin tool, and which.
+export function adoption(rows) {
+  const out = {};
+  for (const r of rows.filter((x) => x.arm === 'on')) {
+    const k = `${modelOf(r)}|${r.type}`;
+    const a = (out[k] ??= { model: modelOf(r), type: r.type, runs: 0, used: 0, toolsearch: 0, skill: 0, errors: 0, tools: {} });
+    a.runs++;
+    if (Object.keys(r.plugin_tools ?? {}).length || r.plugin_calls) a.used++;
+    if (r.toolsearch_calls) a.toolsearch++;
+    if (r.skill_calls) a.skill++;
+    a.errors += r.plugin_errors ?? 0;
+    for (const [t, n] of Object.entries(r.plugin_tools ?? {})) a.tools[t] = (a.tools[t] ?? 0) + n;
+  }
+  return Object.values(out).map((a) => ({ ...a, share: round(a.used / a.runs, 3) }));
+}
+
+// Cost and time for tasks × arms × runs × models from per (model, tier) means; a missing cell is scaled from another model and flagged.
+export function estimateByModel(rows, { tasks = TASKS, arms = 2, runs = 3, models = ['sonnet', 'haiku'], concurrency = 2 } = {}) {
+  const cell = (m, t) => {
+    const rs = rows.filter((r) => modelOf(r) === m && tierOf(r) === t);
+    return rs.length ? { usd: mean(rs.map(runUsd)), wall: mean(rs.map((r) => r.wall_ms)) / 1000, n: rs.length } : null;
+  };
+  const tiers = [...new Set(tasks.map((t) => t.tier ?? 'base'))];
+  const out = { models: {}, runs: 0, usd: 0, hours: 0 };
+  for (const m of models) {
+    const per = { runs: 0, usd: 0, wall_s: 0, cells: {} };
+    for (const t of tiers) {
+      let c = cell(m, t);
+      let imputed = null;
+      if (!c) {
+        for (const m2 of models.filter((x) => x !== m)) for (const t2 of tiers.filter((x) => x !== t)) {
+          const [a, b, own] = [cell(m2, t), cell(m2, t2), cell(m, t2)];
+          if (!c && a && b && own) { c = { usd: own.usd * (a.usd / b.usd), wall: own.wall * (a.wall / b.wall), n: 0 }; imputed = `${m} ${t2} × ${m2} ${t}/${t2}`; }
+        }
+      }
+      const n = tasks.filter((x) => (x.tier ?? 'base') === t).length * arms * runs;
+      per.cells[t] = c ? { runs: n, usd_per_run: round(c.usd, 4), wall_s_per_run: round(c.wall, 1), observed: c.n, imputed } : { runs: n, usd_per_run: null, observed: 0, imputed: 'no data' };
+      if (c) { per.usd += c.usd * n; per.wall_s += c.wall * n; }
+      per.runs += n;
+    }
+    out.models[m] = { runs: per.runs, usd: round(per.usd, 2), hours: round(per.wall_s / concurrency / 3600, 2), cells: per.cells };
+    out.runs += per.runs; out.usd += per.usd; out.hours += per.wall_s / concurrency / 3600;
+  }
+  out.usd = round(out.usd, 2); out.hours = round(out.hours, 2);
+  return out;
+}
+
+export function markdownByModel(rows, { boot = 2000, seed = 1 } = {}) {
+  const parts = [];
+  for (const m of [...new Set(rows.map(modelOf))]) {
+    const rs = rows.filter((r) => modelOf(r) === m);
+    parts.push(`### ${m}`, '', markdown(summarize(rs, { boot, seed })), '');
+    for (const t of [...new Set(rs.map(tierOf))]) {
+      const ts = rs.filter((r) => tierOf(r) === t);
+      if (ts.length !== rs.length) parts.push(`#### ${m}, ${t} tier`, '', markdown(summarize(ts, { boot, seed })), '');
+    }
+  }
+  const ad = adoption(rows);
+  if (ad.length) {
+    parts.push('| model | type | on runs | used plugin | ToolSearch | Skill | plugin errors | tools |', '|---|---|---|---|---|---|---|---|');
+    for (const a of ad) parts.push(`| ${a.model} | ${a.type} | ${a.runs} | ${a.share} | ${a.toolsearch} | ${a.skill} | ${a.errors} | ${Object.entries(a.tools).map(([t, n]) => `${t}×${n}`).join(', ') || '–'} |`);
+  }
+  return parts.join('\n');
+}
+
+export function markdownEstimate(est) {
+  const lines = ['| model | tier | runs | $/run | s/run | observed | imputed |', '|---|---|---|---|---|---|---|'];
+  for (const [m, v] of Object.entries(est.models)) for (const [t, c] of Object.entries(v.cells)) lines.push(`| ${m} | ${t} | ${c.runs} | ${c.usd_per_run ?? '–'} | ${c.wall_s_per_run ?? '–'} | ${c.observed} | ${c.imputed ?? '–'} |`);
+  for (const [m, v] of Object.entries(est.models)) lines.push('', `${m}: ${v.runs} runs, about $${v.usd} and ${v.hours} h.`);
+  lines.push('', `Total: ${est.runs} runs, about $${est.usd} and ${est.hours} h.`);
+  return lines.join('\n');
+}
+
 export function render(o) {
   fs.mkdirSync(FIXTURES, { recursive: true });
   const tmp = fs.mkdtempSync(path.join(o.work || FIXTURES, '.render-'));
   try {
     for (const [name, spec] of Object.entries(RENDERED)) {
-      const html = path.join(tmp, `${name}.html`);
-      fs.writeFileSync(html, spec.html());
       const dest = path.join(FIXTURES, name);
+      if (fs.existsSync(dest) && !o.force) continue;
+      const html = path.join(tmp, `${name}.html`);
+      fs.mkdirSync(path.dirname(html), { recursive: true });
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(html, spec.html());
       const a = ['--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run', `--user-data-dir=${path.join(tmp, 'profile')}`];
       if (spec.pdf) a.push('--no-pdf-header-footer', `--print-to-pdf=${dest}`);
       else a.push(`--window-size=${spec.size ?? '1280,800'}`, `--screenshot=${dest}`);
@@ -246,14 +352,16 @@ export function render(o) {
 async function main() {
   const o = args(process.argv.slice(2), FLAGS);
   if (o.list) {
-    for (const t of selectTasks(o.tasks)) process.stdout.write(`${t.id}\t${t.type}\t${t.what}\n`);
+    for (const t of selectTasks(o.tasks)) process.stdout.write(`${t.id}\t${t.tier}\t${t.type}\t${t.what}\n`);
     return;
   }
   if (o.render) return render(o);
   if (o.estimate) {
-    const rows = readJsonl(path.join(o.out, 'runs.jsonl'));
-    const est = estimate(rows, { runs: Number(o.runs), concurrency: Number(o.concurrency) });
-    process.stdout.write(o.json ? `${JSON.stringify(est)}\n` : `${markdown(summarize(rows, { boot: Number(o.boot), seed: Number(o.seed) }), est)}\n`);
+    // `--rows a.jsonl,b.jsonl` pools earlier runs; the default is <out>/runs.jsonl.
+    const files = o.rows ? o.rows.split(',') : [path.join(o.out, 'runs.jsonl')];
+    const rows = files.flatMap((f) => readJsonl(f.trim()));
+    const est = estimateByModel(rows, { tasks: selectTasks(o.tasks), arms: o.arms.split(',').filter(Boolean).length, runs: Number(o.runs), models: modelsOf(o), concurrency: Number(o.concurrency) });
+    process.stdout.write(o.json ? `${JSON.stringify(est)}\n` : `${markdownEstimate(est)}\n`);
     return;
   }
   if (!o.out || !o.work) throw new Error('--out and --work are required');
@@ -261,21 +369,25 @@ async function main() {
   if (o['dry-run']) {
     for (const j of jobs) {
       prepare(j.task, path.join(o.work, j.key, 'task'));
-      process.stdout.write(`${j.key}\t${o.claude} ${claudeArgs(j.task, j.arm, o).slice(2).join(' ')}\n`);
+      process.stdout.write(`${j.key}\t${o.claude} ${claudeArgs(j.task, j.arm, o, j.model).slice(2).join(' ')}\n`);
     }
     return;
   }
   fs.mkdirSync(o.out, { recursive: true });
   const runsFile = path.join(o.out, 'runs.jsonl');
+  const cap = Number(o['max-total-usd']);
+  let spent = 0;
   const rows = await pool(jobs, Number(o.concurrency), async (j) => {
     const row = await runOne(j, o, o.out);
+    spent += row.cost_usd ?? 0;
     fs.appendFileSync(runsFile, `${JSON.stringify(row)}\n`);
     process.stderr.write(`${j.key} success=${row.success} $${row.cost_usd} plugin $${row.plugin_usd} ${Math.round(row.wall_ms / 1000)}s${row.error ? ` ${row.error}` : ''}\n`);
     return row;
-  });
-  const sum = summarize(rows, { boot: Number(o.boot), seed: Number(o.seed) });
-  fs.writeFileSync(path.join(o.out, 'summary.json'), JSON.stringify(sum, null, 2));
-  process.stdout.write(`${markdown(sum)}\n`);
+  }, () => cap > 0 && spent >= cap);
+  if (rows.length < jobs.length) process.stderr.write(`stopped at the $${cap} Claude cap after ${rows.length} of ${jobs.length} runs\n`);
+  const sum = Object.fromEntries([...new Set(rows.map(modelOf))].map((m) => [m, summarize(rows.filter((r) => modelOf(r) === m), { boot: Number(o.boot), seed: Number(o.seed) })]));
+  fs.writeFileSync(path.join(o.out, 'summary.json'), JSON.stringify({ models: sum, adoption: adoption(rows) }, null, 2));
+  process.stdout.write(`${markdownByModel(rows, { boot: Number(o.boot), seed: Number(o.seed) })}\n`);
 }
 
 if (isMain(import.meta.url)) main().catch((e) => { process.stderr.write(`${e.stack || e}\n`); process.exit(1); });
