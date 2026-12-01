@@ -101,6 +101,64 @@ On this benchmark the plugin did not help. Both arms solved every run, so succes
 
 A 3-task pilot came first. Its first version cost $1.48 to $2.34 per run because claude.ai connectors survive `--restricted` and add their full tool schemas, about 450k tokens, to the second API call of every run. The runner now sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`; the plugin's own MCP server still connects.
 
+### Run 2 (2026-12-01)
+
+Plugin 0.3.0, so `tool_loading` is `core`: `find_in`, `judge`, `rerank`, `extract` and `verify_quote` load up front, while `compare_screens` and `forecast` wait behind tool search. Both arms have `Read,Grep,Glob,Bash,Skill,ToolSearch`.
+
+Run on 2026-12-01: 28 tasks × 2 arms × 3 runs, sonnet and haiku, $1 budget per run, concurrency 2, in three batches of one run each under a total cap. The plugin loaded on all 168 on runs. Spend: $7.83 of Claude usage and $0.066 of plugin calls. Intervals are 95% bootstrap over tasks, paired by task.
+
+| model | type | success off | success on | $/run off | $/run on | plugin calls/on run |
+|---|---|---|---|---|---|---|
+| sonnet | overall | 84/84 | 83/84 | 0.0423 | 0.0443 | 0.39 |
+| sonnet | log | 12/12 | 12/12 | 0.0517 | 0.0528 | 0 |
+| sonnet | extract | 12/12 | 12/12 | 0.0356 | 0.0342 | 0.50 |
+| sonnet | design | 12/12 | 12/12 | 0.0321 | 0.0381 | 0.17 |
+| sonnet | triage | 12/12 | 12/12 | 0.0338 | 0.0323 | 0 |
+| sonnet | choice | 12/12 | 12/12 | 0.0386 | 0.0379 | 0 |
+| sonnet | large | 12/12 | 12/12 | 0.0299 | 0.0338 | 0 |
+| sonnet | big | 3/3 | 3/3 | 0.0751 | 0.0713 | 0 |
+| sonnet | images | 9/9 | 8/9 | 0.0741 | 0.0838 | 2.78 |
+| haiku | overall | 83/84 | 81/84 | 0.0032 | 0.0034 | 0.21 |
+| haiku | log | 12/12 | 12/12 | 0.0057 | 0.0059 | 0 |
+| haiku | extract | 12/12 | 12/12 | 0.0021 | 0.0023 | 0.50 |
+| haiku | design | 12/12 | 12/12 | 0.0020 | 0.0024 | 0.42 |
+| haiku | triage | 12/12 | 12/12 | 0.0032 | 0.0031 | 0 |
+| haiku | choice | 12/12 | 12/12 | 0.0026 | 0.0025 | 0 |
+| haiku | large | 12/12 | 12/12 | 0.0023 | 0.0025 | 0.33 |
+| haiku | big | 3/3 | 3/3 | 0.0070 | 0.0080 | 0 |
+| haiku | images | 8/9 | 6/9 | 0.0041 | 0.0045 | 0.33 |
+
+$/run here is Claude spend only. The on − off difference in total $/run (Claude plus plugin), success rate and wall time:
+
+| model | tier | $/run on − off | success on − off | wall on − off |
+|---|---|---|---|---|
+| sonnet | all | +0.0024 [−0.0004, 0.0055] | −0.012 [−0.036, 0] | +1.5 [0.4, 2.8] s |
+| sonnet | base | +0.0013 [−0.0012, 0.0035] | 0 | +0.9 [0.0, 1.9] s |
+| sonnet | hard | +0.0093 [−0.0037, 0.0223] | −0.083 [−0.25, 0] | +5.5 [1.6, 9.4] s |
+| haiku | all | +0.0005 [0.0002, 0.0009] | −0.024 [−0.071, 0] | +1.6 [0.9, 2.2] s |
+| haiku | base | +0.0005 [0.0001, 0.0010] | 0 | +1.6 [0.9, 2.3] s |
+| haiku | hard | +0.0006 [0.0003, 0.0010] | −0.167 [−0.5, 0] | +1.5 [−0.5, 3.5] s |
+
+Adoption: the share of on runs that called any system-one tool, the tools called, and the earlier rate where there is one. Run 1 is sonnet on the base tier without Bash, Skill or ToolSearch; the pilot is the hard tier at one run per arm. Both ran before 0.3.0, with every tool behind tool search.
+
+| model | type | on runs | used plugin | tools | before 0.3.0 |
+|---|---|---|---|---|---|
+| sonnet | extract | 12 | 6 | extract×6 | 3/12 (Run 1) |
+| sonnet | design | 12 | 2 | compare_screens×2 | 0/12 (Run 1) |
+| sonnet | images | 9 | 8 | extract×25 | 3/3 (pilot), extract×15 |
+| sonnet | log, triage, choice, large, big | 51 | 0 | – | 0/48 (Run 1), 0/1 (pilot) |
+| haiku | extract | 12 | 6 | extract×6 | – |
+| haiku | design | 12 | 5 | compare_screens×5 | – |
+| haiku | large | 12 | 4 | find_in×4 | – |
+| haiku | images | 9 | 1 | extract×3 | 0/3 (pilot) |
+| haiku | log, triage, choice, big | 39 | 0 | – | 0/1 (pilot) |
+
+Adoption rose, most on haiku, which called no system-one tool before 0.3.0 and now uses one in 16 of 84 on runs. Sonnet went from 3 of 72 base on runs in Run 1 to 8 of 72. On images it called `extract` in 8 of 9 runs with no errors and three ToolSearch calls in all; in the pilot every image run first needed ToolSearch, and 8 of 15 calls failed with an API error that 0.3.0 fixes. On design tasks sonnet loaded the deferred `compare_screens` through ToolSearch in all 12 runs but called it in only 2; haiku called it in 5. Neither model called a system-one tool on log, triage, choice or big tasks.
+
+The 8 plugin errors were all input limits, not API failures. `extract` refused the 5-page PDF in `extract-po` (at most 4 images and PDF pages per call) in 3 sonnet and 3 haiku runs. `find_in` refused the 27,014-line file in `large-catalog` (at most 16,320 lines) in 2 haiku runs. Every one of those runs then answered from built-in tools and succeeded.
+
+The plugin still did not help on this benchmark. On the base tier both models solved every run on both arms, and the on arm cost $0.0013 more per run on sonnet, an interval that includes zero, and $0.0005 [0.0001, 0.0010] more on haiku. It added 0.9 s per run on sonnet and 1.6 s on haiku. On the hard tier, haiku failed `images-odd-build` in 3 of 3 on runs and 1 of 3 off runs, and in none of those failed runs did it call a plugin tool. Sonnet failed one `images-receipts` run after four `extract` calls, missing three of the receipt numbers. These hard-tier success differences have intervals that reach zero.
+
 ## Rerun
 
 From the repo root. Output goes outside the repo, for example `~/.local/share/system-one/eval/impact/<date>/`.
@@ -130,4 +188,4 @@ Transcripts are read from the standard Claude Code projects dir; pass `--project
 - **Success is a proxy.** A correction in the next prompt marks failure; silence marks success.
 - **Arms by hash.** Sessions from before the hooks logged their arm fall back to the hook's hash. The report counts each source.
 - **Benchmark cost.** Most of a run's cost is the CLI's own system prompt and tools, the same on both arms; only the difference speaks to the plugin.
-- **Small benchmark.** 28 tasks with three runs per arm detect only large differences. In Run 1 every base task succeeded on both arms, so success rate discriminates only on the hard tier and on haiku.
+- **Small benchmark.** 28 tasks with three runs per arm detect only large differences. In Run 2 every base task succeeded on both arms with both models, so success rate discriminates only on the hard tier.
