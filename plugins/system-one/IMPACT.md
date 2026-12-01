@@ -56,11 +56,17 @@ Overall, subagents run 3.44 per task [1.20, 7.35] and cost $8.00 per task [5.36,
 
 ## Benchmark
 
-24 tasks, 4 per type: root cause in a long log, extraction from a PDF or screenshot, design-vs-built differences between two screenshots, issue triage by meaning, tool choice (claim checks, picking one note out of 41, classifying tickets), and one fact in a large YAML, CSV, JSON or Markdown file. Every fixture is synthetic: text fixtures are generated from a fixed seed, images and PDFs are rendered once from synthetic HTML and committed. Each prompt asks for a final `ANSWER:` line, graded by case-insensitive regexes (must match, any of, must not match).
+Two tiers. The base tier is 24 tasks, 4 per type: root cause in a long log, extraction from a PDF or screenshot, design-vs-built differences between two screenshots, issue triage by meaning, tool choice (claim checks, picking one note out of 41, classifying tickets), and one fact in a large YAML, CSV, JSON or Markdown file. Every fixture is synthetic: text fixtures are generated from a fixed seed, images and PDFs are rendered once from synthetic HTML and committed. Each prompt asks for a final `ANSWER:` line, graded by case-insensitive regexes (must match, any of, must not match).
 
-Each run starts in a fresh directory with `claude -p --restricted --no-session-persistence --permission-mode dontAsk` and claude.ai connectors off, the same model, budget and built-in tools on both arms. The on arm adds `--plugin-dir` and allows the system-one MCP tools. The runner records cost, turns, wall time, tokens, plugin calls and plugin spend per run, and reports per arm with a paired task bootstrap on the on − off difference.
+The hard tier is 12 tasks sized past what built-in tools read in one go: logs, chat exports and catalogs longer than Read's 2,000-line window (`big`), 12 to 15 screenshots to compare (`images`), the one note out of 250, paraphrased duplicates among 300 issues and outages among 200 tickets (`many`), and claims checked against a 26-page contract PDF or a quote the file wraps across two lines (`doc`). Each has near decoys that a keyword search finds first. Text fixtures are generated at run time; the 39 screenshots and the PDF are committed, about 1 MB in all. `--tasks base`, `--tasks hard` or a list of task ids picks what runs.
 
-### Results
+Each run starts in a fresh directory with `claude -p --restricted --no-session-persistence --permission-mode dontAsk` and claude.ai connectors off, the same model, budget and built-in tools on both arms: `Read,Grep,Glob,Bash,Skill,ToolSearch`, without `Agent`. Bash is allowed by name, so under dontAsk it runs any command without a prompt, writes included, not only read-only ones; run the benchmark where the task directory is disposable. The on arm adds `--plugin-dir` and allows the system-one MCP tools. `--models sonnet,haiku` runs every task, arm and run once per model (`--model` still sets one).
+
+Each run's row records the model, tier, cost, turns, wall time, tokens and plugin spend, plus how the model reached the plugin: calls per system-one tool (`plugin_tools`), ToolSearch calls and whether one returned a system-one tool (`toolsearch_calls`, `toolsearch_found_plugin`), Skill calls (`skill_calls`) and plugin tool results that came back as errors (`plugin_errors`). Reports are split by model, then by tier, with a paired task bootstrap on the on − off difference, and an adoption table gives, per model and type, the share of on runs that called any system-one tool and which tools. `--max-total-usd` stops starting runs once that much Claude spend is logged. `--estimate --rows a.jsonl,b.jsonl` prices a full run per model and tier from earlier rows; a cell with no rows is scaled from the other model's ratio between tiers and marked imputed.
+
+### Run 1 (2026-12-01)
+
+Not comparable 1:1 with later runs: base tier only, sonnet only, and both arms had `Read,Grep,Glob` without Bash, Skill or ToolSearch.
 
 Run on 2026-12-01: 24 tasks × 2 arms × 3 runs, sonnet, $0.50 budget per run, concurrency 2. The plugin loaded on all 72 on runs. Intervals are 95% bootstrap over tasks (2000 resamples), and each difference is paired by task. Context tokens per run are input plus cache read plus cache write. Spend: $4.96 of Claude usage and $0.0011 of plugin calls.
 
@@ -111,8 +117,8 @@ node plugins/system-one/eval/impact/report.mjs --workspace "all=<cwd>" --ab rout
 # benchmark: render fixtures once, dry-run, pilot, then estimate a full run
 node plugins/system-one/eval/impact/bench/bench.mjs --render
 node plugins/system-one/eval/impact/bench/bench.mjs --dry-run --out <dir>/bench --work <tmp>
-node plugins/system-one/eval/impact/bench/bench.mjs --tasks log-pool,design-nav,extract-invoice --runs 1 --out <dir>/pilot --work <tmp>
-node plugins/system-one/eval/impact/bench/bench.mjs --estimate --out <dir>/pilot --runs 3
+node plugins/system-one/eval/impact/bench/bench.mjs --tasks hard --models haiku,sonnet --runs 1 --max-total-usd 2 --out <dir>/pilot --work <tmp>
+node plugins/system-one/eval/impact/bench/bench.mjs --estimate --rows <dir>/run1/runs.jsonl,<dir>/pilot/runs.jsonl --models sonnet,haiku --runs 3
 ```
 
 Transcripts are read from the standard Claude Code projects dir; pass `--projects-root <dir>` once per extra config dir. The report needs the classifier credentials of the main plugin unless `--no-classify` is passed or a labels file covers the tasks. `--modes router=live,trim=shadow` sets the hook modes for the benchmark's on arm; `--bare` runs without user settings and needs an API key.
@@ -124,4 +130,4 @@ Transcripts are read from the standard Claude Code projects dir; pass `--project
 - **Success is a proxy.** A correction in the next prompt marks failure; silence marks success.
 - **Arms by hash.** Sessions from before the hooks logged their arm fall back to the hook's hash. The report counts each source.
 - **Benchmark cost.** Most of a run's cost is the CLI's own system prompt and tools, the same on both arms; only the difference speaks to the plugin.
-- **Small benchmark.** 24 tasks with three runs per arm detect only large differences. Every run succeeded on both arms, so success rate does not discriminate here; harder tasks are needed for that.
+- **Small benchmark.** 36 tasks with three runs per arm detect only large differences. In Run 1 every base task succeeded on both arms, so success rate discriminates only on the hard tier and on haiku.
