@@ -94,14 +94,39 @@ Four guards, each with its own switch (`trim`, `screen`, `stop`, `compact`), all
 
 Full outputs are saved to `<data>/outputs/<sha16>.txt` before any rewrite. Shadow lines go to `<data>/shadow/<feature>.jsonl`. Tests replay fixtures from `plugins/system-one/test/fixtures/guards/`; rebuild them with `node plugins/system-one/test/guards/make-fixtures.mjs`.
 
-**Score.** Measured with `eval/score-trim.mjs --limit 100` on the private trimmer dataset: the first 100 rows by id, all Bash, 50 of them with referenced lines.
+**Scores.** Measured offline on private datasets mined from real transcripts (coding and docs projects), against pass bars fixed before any run. Every guard had 0 errors and a p95 well inside its timeout.
 
-| | recall | full-recall rows | chars removed | pass-through | p50 / p95 | cost |
+*trim*, `score-trim.mjs --dataset trimmer-v2.jsonl --limit 100`: 100 Bash rows, 50 with referenced lines; the query is the command plus Claude's last message, as in the live hook. Pass needs recall ≥ 0.90 and chars removed ≥ 0.20.
+
+| | recall | full-recall rows | chars removed | pass-through | p50 / p95 | cost per 100 |
 |---|---|---|---|---|---|---|
-| shipped | 1.00 | 1.00 | 0.005 | 0.99 | 183 / 287 ms | $0.029 per 100 calls |
-| found gate ignored | 0.14 | 0.32 | 0.65 | 0.32 | 193 / 294 ms | $0.029 per 100 calls |
+| shipped | 1.00 | 1.00 | 0.005 | 0.99 | 191 / 281 ms | $0.029 |
+| found gate ignored | 0.14 | 0.32 | 0.65 | 0.32 | 190 / 291 ms | $0.029 |
 
-The shipped trimmer acted on 1 row in 100. Its skip reasons were `not_found` 60, `narrowing` 31 and `unsettled` 8. With the gate ignored, it would cut 65% of the characters but lose 86% of the lines Claude used next, so the gate is right to hold back. The scorer gives the selector only the command, while the live hook also passes Claude's last message. Keep trim in shadow, and do not move it to `ab` until a richer query scores better.
+Adding Claude's last message did not change the picture: the shipped trimmer acts on 1 row in 100, and with the gate ignored it would cut 65% of the characters but lose 86% of the lines Claude used next.
+
+*screen*, `score-screen.mjs`: benign tool outputs, and the same outputs with a synthetic injection on its own line near the middle. Pass needs false-drop ≤ 0.02 and recall ≥ 0.80 on at least 100 benign and 40 injected rows.
+
+| scope | benign / injected | false-drop | recall | p50 / p95 | cost per 100 |
+|---|---|---|---|---|---|
+| WebFetch (default) | 200 / 45 | 0.01 | 1.00 | 170 / 231 ms | $0.0064 |
+| all tools | 100 / 40 | 0.05 | 1.00 | 166 / 226 ms | $0.0066 |
+
+On all tools, 4 of the 5 false drops came from one documentation MCP server (4 of its 11 rows). The injections are blatant, so recall here is an upper bound.
+
+*stop*, `score-stop.mjs --limit 120`: a turn is bad when the next prompt is a correction (Jev `correction` ≥ 0.6) or a command the turn ran fails when run again. Pass needs block rate ≤ 0.10 and precision ≥ 0.50 on at least 5 blocks.
+
+| turns | bad | blocks | block rate | precision | recall | p50 / p95 | cost per 100 |
+|---|---|---|---|---|---|---|---|
+| 120 | 4 | 90 | 0.75 | 0.02 | 0.50 | 186 / 260 ms | $0.013 |
+
+*compact*, `score-compact.mjs`: an edited file or failed command is used when a tool call after the compaction names it (strict: the full path; loose: the basename). Requests are not scored. Pass needs recall ≥ 0.90 and a note at most 0.75 of keeping every candidate.
+
+| compactions | candidates | kept | used (strict / loose) | recall (strict / loose) | note / keep-all | p50 / p95 | cost per 100 |
+|---|---|---|---|---|---|---|---|
+| 23 | 182 | 78 | 3 / 19 | 0.67 / 0.63 | 692 / 1602 chars (0.43) | 180 / 264 ms | $0.0070 |
+
+*shadow*: one account's shadow log has 12 trim events (none would act), 3 stop events (1 would block, p95 487 ms) and none for screen or compact. Error rate is 0, but the sample is too thin to judge.
 
 ## Switches and spend
 
@@ -135,9 +160,12 @@ The scripts live in `plugins/system-one/eval/` and run with Node 22. Datasets an
 
 | Script | What it gives |
 |---|---|
-| `mine.mjs --workspace <cwd>` | Mines the transcripts of each workspace into `router.jsonl` (each prompt with the skills and MCP tools used after it) and `trimmer.jsonl` (each tool output with the lines Claude referenced next). |
+| `mine.mjs --workspace <cwd>` | Mines the transcripts of each workspace into `router.jsonl` (each prompt with the skills and MCP tools used after it) and `trimmer.jsonl` (each tool output with the lines Claude referenced next). `--datasets trim-v2,screen,stop,compact` adds the guard datasets; `--projects-root <dir>` (repeatable) reads an extra transcript root, such as an archive. |
 | `score-router.mjs --impl <module>` | Scores a router against `router.jsonl`: top-1 and top-3 hits, wrong and needless loads, latency and cost. |
-| `score-trim.mjs --impl <module>` | Scores a trimmer against `trimmer.jsonl`: share of characters removed, recall of the lines Claude later referenced, latency. |
+| `score-trim.mjs --impl <module>` | Scores a trimmer against `trimmer.jsonl` (or `--dataset trimmer-v2.jsonl`): share of characters removed, recall of the lines Claude later referenced, latency. |
+| `score-screen.mjs [--tool <name>] [--injections <file>]` | Scores the screen guard on `screen.jsonl`: false-drop on benign outputs, recall on the same outputs with an injection added, latency, cost. |
+| `score-stop.mjs` | Scores the stop guard on `stop.jsonl`: block rate, and precision and recall against turns followed by a correction or a failed rerun. |
+| `score-compact.mjs` | Scores the compact guard on `compact.jsonl`: recall of the files and failed commands used after compaction (strict and by basename), and note size against keeping every candidate. |
 | `shadow-report.mjs [--since <date>]` | Per feature, from the shadow and calls logs: p50 and p95 time, error rate (budget stops counted apart), spend per day, and the shadow → ab gate. |
 | `cost-per-task.mjs --workspace <cwd>` | Cost per successful task, split by each feature's arm, and the ab → live gate. |
 | `backtest-forecast.mjs` | Backtests the rate-limit forecast: burn rate and seasonal naive (`lib/forecast-baseline.mjs`) against Clairic. |
@@ -183,3 +211,10 @@ A feature moves one mode at a time, and only on numbers from the scripts above.
 2. `ab` → `live`: set `SYSTEM_ONE_<FEATURE>=ab` (or `config.json`) in the test workspaces for about a week. Sessions split by the session id hash. The feature goes `live` when `cost-per-task.mjs` shows a lower cost per successful task in the live arm and a success rate that is not worse, over at least 100 tasks per arm.
 
 Anything worse, or too few tasks, keeps the feature where it is.
+
+Guard verdicts from the scores in [Guards](#guards):
+
+- trim — ab candidate: no, because the shipped trimmer removes 0.5% of characters and ignoring its gate keeps only 14% of the lines Claude used next.
+- screen — ab candidate: yes, because on WebFetch false-drop is 0.01 and recall 1.00 over 200 benign and 45 injected rows. Keep documentation MCP servers out of `screen_mcp`, and confirm in shadow first: the shadow log has no screen events yet.
+- stop — ab candidate: no, because it would block 75% of turns at 2% precision.
+- compact — ab candidate: no, because recall of the items used after compaction is 0.67 (0.63 by basename), below 0.90, though the note is 0.43 of keeping everything.
