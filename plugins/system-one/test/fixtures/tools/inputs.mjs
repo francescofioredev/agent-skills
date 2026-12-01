@@ -100,5 +100,7 @@ export const forecast = {
 
 export const compare = {
   ok: { reference: REF_PNG, built: BUILT_PNG },
-  error: { reference: REF_PNG, built: REF_PNG },
+  error: { reference: REF_PNG, built: REF_PNG, elements: [] },
+  named: { reference: REF_PNG, built: BUILT_PNG, elements: ['red square', 'caption'] },
+  none: { reference: REF_PNG, built: BUILT_PNG, elements: [] },
 };

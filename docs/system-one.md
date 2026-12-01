@@ -36,12 +36,14 @@ The MCP server `system-one` exposes seven tools. The skill `system-one-tools` te
 | `find_in` | Jev | Numbers the lines of a file or text and asks, in windows of 255 lines, which lines answer the query and whether any does. Returns `found`, `not here` (below 0.35) or `unsettled`, with line ranges and their text. |
 | `judge` | Jev for text, Clef for images | One yes/no (Noul), pick (Choice, options shuffled) or score, with probabilities and an `unsettled` flag. |
 | `rerank` | Jev | A BM25 shortlist of 30 in code, then one yes/no per candidate; returns the top `top_k` with `p_match`. |
-| `extract` | clairic-flash, then clairic | Typed fields from text, PDFs or images. Plain scalar fields go as one object; each field reports `value`, `p_null` and `confidence`. Falls back to `clairic` on an error, a truncated answer or confidence below 0.5. |
+| `extract` | clairic-flash, then clairic | Typed fields from text, PDFs or images. Plain scalar fields go as one object; each field reports `value`, `p_null` and `confidence`. Falls back to `clairic` on an error, a truncated answer or confidence below 0.5. Lists default to 10 items (`max_items`); a full list reports `capped`. Capping cut a measured call from 7,218 to 2,661 input tokens and 963 to 604 ms, with the same answers. |
 | `verify_quote` | Jev | An exact match after normalising whitespace, quotes and dashes, in code. Otherwise Jev reads the closest section: `verified`, `contradicted` or `unsupported`. |
-| `compare_screens` | Clef | A reference and a built screenshot: an overall match level plus, per aspect (layout, spacing, type, colour, missing content, extra content), whether they differ. |
+| `compare_screens` | Clef | A reference and a built screenshot: an overall match level plus, per aspect (layout, spacing, type, colour, missing content, extra content), whether they differ. Then per element (named by the caller, or seven generic regions): `present`, `differs`, and `missing`, `different` and `unsure` lists. Two or three calls in parallel, p50 $0.0013 and p95 $0.0017 per compare. |
 | `forecast` | Clairic and code | Rate-limit usage at reset for `five_hour` or `seven_day`, from the [usage recorder](#usage-recorder) log: the Clairic forecast beside the code baseline (burn rate, or last week's curve). |
 
 Without Cloudflare credentials, `extract`, `judge` on images, `compare_screens` and the Clairic half of `forecast` return an error saying `Cloudflare credentials missing`; `forecast` still includes the baseline.
+
+`compare_screens` asks presence on the built image alone, because presence read off a pair of images was unreliable; sameness is asked on the pair. Generic regions are first checked on the reference, and those absent there are listed in `not_on_reference`. On 11 synthetic defects (8 erased elements, 3 recolours) over 3 boards, with named elements, it caught 9 outright and put the other 2 in `unsure`; identical pairs gave no flags. With generic regions it caught 4 of 11. The prompts were chosen on these pairs, so the recall is optimistic.
 
 ## Router
 

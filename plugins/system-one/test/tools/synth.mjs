@@ -18,6 +18,10 @@ let mode = 'ok';
 
 function answer(key, q, body) {
   // Red vs blue squares: only the colour differs; aspect nouls read true as "they match".
+  // Elements: the caption and footer are on neither image; the red square changed colour.
+  const shows = /^The screenshot shows "(.*)"\.$/.exec(q.instructions || '')?.[1];
+  if (shows) return { type: 'noul', noul: ['caption', 'footer'].includes(shows) ? 0.05 : 0.93 };
+  if (String(q.instructions).startsWith('The element "red square"')) return { type: 'noul', noul: 0.1 };
   if (q.type === 'noul') return { type: 'noul', noul: { answer: 0.92, colour: 0.08, missing_content: 0.05, extra_content: 0.05 }[key] ?? 0.9 };
   const keys = Object.keys(q.criteria || {});
   if (q.type === 'choice') {
@@ -74,6 +78,8 @@ const runs = [
   ['ok', 'judge', I.judge.image],
   ['error', 'judge', I.judge.imageError],
   ['ok', 'compare_screens', I.compare.ok],
+  ['ok', 'compare_screens', I.compare.named],
+  ['ok', 'compare_screens', I.compare.none],
   ['error', 'compare_screens', I.compare.error],
   ['error', 'find_in', I.findIn.error],
   ['error', 'judge', I.judge.error],
