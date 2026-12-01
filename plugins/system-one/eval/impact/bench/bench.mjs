@@ -55,12 +55,13 @@ const SESSION_ENV = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_.*|CLAUDE
 export function childEnv(base, extra = {}) {
   const env = {};
   for (const [k, v] of Object.entries(base)) if (!SESSION_ENV.test(k)) env[k] = v;
-  return { ...env, ...extra };
+  // claude.ai connectors survive --restricted and add their full tool schemas (~450k tokens) to the second call.
+  return { ...env, ENABLE_CLAUDEAI_MCP_SERVERS: 'false', ...extra };
 }
 
 export function claudeArgs(task, arm, o) {
   const a = ['-p', task.prompt, '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
-    // --restricted drops user settings and connectors but keeps --plugin-dir MCP; --strict-mcp-config would drop it too.
+    // --restricted drops user settings but keeps --plugin-dir MCP; --strict-mcp-config would drop it too.
     '--restricted', '--permission-mode', 'dontAsk', '--model', o.model, '--max-budget-usd', String(o['max-budget-usd']),
     '--tools', o.tools, '--allowedTools', o.tools];
   // --bare skips hooks, plugin sync, auto-memory and CLAUDE.md discovery; it needs ANTHROPIC_API_KEY.
