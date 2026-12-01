@@ -118,7 +118,7 @@ On all tools, 4 of the 5 false drops came from one documentation MCP server (4 o
 
 ## Switches and spend
 
-Each hook feature has a mode: `off`, `shadow`, `ab` or `live`. The features are `router`, `trim`, `screen`, `stop`, `compact` and `browse`. `look` has a switch reserved for a later hook and does nothing yet.
+Each hook feature has a mode: `off`, `shadow`, `ab` or `live`. The features are `router`, `trim`, `screen`, `stop`, `compact` and `browse`.
 
 | Mode | What it does |
 |---|---|
