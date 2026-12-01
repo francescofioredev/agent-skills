@@ -27,9 +27,9 @@ test('grade applies all, any and none case-insensitively', () => {
   assert.deepEqual(grade({}, '').missing, []);
 });
 
-test('the benchmark has 24 base and 12 hard tasks covering every type', () => {
+test('the benchmark has 24 base and 4 hard tasks covering every type', () => {
   assert.equal(TASKS.filter((t) => t.tier === 'base').length, 24);
-  assert.equal(TASKS.filter((t) => t.tier === 'hard').length, 12);
+  assert.equal(TASKS.filter((t) => t.tier === 'hard').length, 4);
   assert.equal(new Set(TASKS.map((t) => t.id)).size, TASKS.length);
   for (const type of TYPES) assert.ok(TASKS.some((t) => t.type === type), type);
   for (const t of TASKS) {
@@ -64,16 +64,8 @@ test('fixtures are deterministic per seed and carry the planted facts', () => {
 test('hard fixtures carry the planted facts', () => {
   const body = (id) => Object.values(taskById(id).files()).join('\n');
   assert.match(body('big-log-flag'), /payments\.v2_router rollout 100%/);
-  assert.match(body('big-chats'), /C-01733.*Lyon/);
-  assert.match(body('big-catalog-safety'), /TOY-60417/);
-  assert.match(body('many-notes'), /every 45 days/);
-  const issues = JSON.parse(body('many-dupes'));
-  for (const n of [41, 117, 150, 203, 222, 288]) assert.ok(issues.some((i) => i.number === n), n);
-  for (const n of [12, 58, 97, 141, 176]) assert.match(body('many-tickets'), new RegExp(`T-${String(n).padStart(3, '0')}`));
-  const minutes = body('doc-split-quote');
-  assert.match(minutes, /below one percent through\n+the end of the year/);
-  assert.doesNotMatch(minutes, /below one percent through the end of the year/);
-  assert.match(minutes, /below two percent through the end of the quarter/);
+  assert.ok(body('big-log-flag').split('\n').length > 2000);
+  assert.deepEqual(F.CASH, [4, 9, 13]);
   for (const t of TASKS.filter((x) => x.tier === 'hard' && x.type !== 'big')) {
     for (const body of Object.values(t.files())) if (body?.copy) assert.ok(fs.statSync(path.join(FIXTURES, body.copy)).size < 5 * 2 ** 20, body.copy);
   }
@@ -92,8 +84,8 @@ test('prepare writes a task into a directory', () => {
 
 test('selectTasks and plan expand tasks, tiers, arms, models and runs', () => {
   assert.equal(selectTasks('').length, TASKS.length);
-  assert.equal(selectTasks('hard').length, 12);
-  assert.equal(selectTasks('base,big-chats').length, 25);
+  assert.equal(selectTasks('hard').length, 4);
+  assert.equal(selectTasks('base,big-log-flag').length, 25);
   assert.throws(() => selectTasks('nope'), /unknown task nope/);
   const id = TASKS[0].id;
   assert.equal(taskById(id), TASKS[0]);

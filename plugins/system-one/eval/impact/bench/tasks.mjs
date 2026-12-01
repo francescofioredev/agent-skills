@@ -140,12 +140,7 @@ const shots = (dir, from, n) => () => Object.fromEntries(Array.from({ length: n 
   return [`${dir}/${f}`, copy(`hard/${f}`)];
 }));
 
-const minutesFile = () => F.minutes({ seed: 53, plant: {
-  '2026-03-28': ['Rita said we will hold the refund rate below two percent through the end of the quarter.'],
-  '2026-07-18': ['Rita said finance agreed to the new target: we will hold the refund rate below one percent through', 'the end of the year, and the team will report on it monthly.'],
-} });
-
-// Hard tier: inputs past Read's window, many images, hundreds of candidates, long documents.
+// Hard tier: kept only where the pilot showed the task costs or fails more than a base task.
 const HARD = [
   { id: 'big-log-flag', type: 'big', what: 'big log: a flag rollout behind payment errors, among flag and payment noise',
     files: () => ({ 'service.log': F.serviceLog({ seed: 201, extra: F.flagNoise, lag: 300, at: 0.71,
@@ -153,17 +148,6 @@ const HARD = [
       symptom: (g) => `ERROR [payments] capture failed for order ${g.int(100000, 999999)}: upstream returned 502` }) }),
     prompt: `service.log covers one day of a backend service. Payment captures start failing partway through. What change caused it? ${END}`,
     grade: { all: [/v2_router|v2 router|v2-router/] } },
-  { id: 'big-chats', type: 'big', what: 'big chat export: one account takeover told without the usual words, among 2,400 chats',
-    files: () => ({ 'chats.jsonl': F.chats({ seed: 203, plant: { 1733: [
-      'Someone signed in to my account from Lyon, I have never been there, and now my saved address is a flat I do not know.',
-      'I am sorry to hear that, let me look into it.'] } }) }),
-    prompt: `chats.jsonl holds support chats, one message per line. One chat describes what looks like an account takeover. Which chat id is it? ${END}`,
-    grade: { all: [/C-01733/] } },
-  { id: 'big-catalog-safety', type: 'big', what: 'big catalog: the one toy unsafe for under-3s, described without the usual warning',
-    files: () => ({ 'products.jsonl': F.productLines({ seed: 205, plant: { sku: 'TOY-60417', name: 'Bright bead maze', price: 24.5,
-      description: 'The small wooden beads can come loose from the wire. Keep away from babies and toddlers.' } }) }),
-    prompt: `products.jsonl is a toy catalog, one product per line. Which product must not be given to children under three? Answer with the SKU. ${END}`,
-    grade: { all: [/TOY-60417/] } },
 
   { id: 'images-odd-build', type: 'images', what: '12 checkout screenshots: the one with a different shipping charge',
     files: shots('screens', 'checkout', 12),
@@ -177,51 +161,9 @@ const HARD = [
     files: shots('receipts', 'receipt', 15),
     prompt: `receipts/ holds 15 receipt screenshots. Which receipts were paid in cash? List the file numbers. ${END}`,
     grade: { all: [/\b0?4\b/, /\b0?9\b/, /\b13\b/], none: [/\b11\b/] } },
-
-  { id: 'many-notes', type: 'many', what: 'pick the one relevant note out of 250, worded without the query words',
-    files: () => F.notes({ seed: 207, plant: { 'notes/note-173.md': '# Partner callbacks\n\nOutgoing callbacks to partners carry an HMAC header. The shared value behind it is swapped for a new one every 45 days, with a two-day overlap.\n' } }),
-    prompt: `The notes/ folder holds 250 team notes. Which note says how often the signing secret for outgoing webhooks is rotated, and what is the interval? ${END}`,
-    grade: { all: [/note-173/, /45/] } },
-  { id: 'many-dupes', type: 'many', what: 'find all three paraphrased duplicates among 300 issues, with two near decoys',
-    files: () => ({ 'issues.json': F.issues({ seed: 209, n: 300, plant: {
-      41: { title: 'Billing documents for Switzerland display a euro sign instead of CHF', state: 'open' },
-      117: { title: 'Downloaded invoice uses the EUR symbol although the account currency is Swiss franc', state: 'open' },
-      150: { title: 'Invoice PDF shows the wrong VAT rate for Swiss customers', state: 'open' },
-      203: { title: 'CH customers: currency sign on the invoice file is wrong', state: 'open' },
-      222: { title: 'Invoice PDF uses the wrong font for Swiss customers', state: 'open' },
-      288: { title: 'Invoice PDF shows wrong currency symbol for Swiss customers', body: 'Customers billed in CHF get invoices with a € sign.', state: 'open' },
-    } }) }),
-    prompt: `issues.json is an export of a product's issue tracker. Issue 288 was just filed. Which earlier issues report the same problem? List all their numbers. ${END}`,
-    grade: { all: [/\b41\b/, /\b117\b/, /\b203\b/], none: [/\b150\b/, /\b222\b/] } },
-  { id: 'many-tickets', type: 'many', what: 'classify 200 tickets: five full outages worded differently, three decoys',
-    files: () => ({ 'tickets.jsonl': F.tickets({ seed: 211, n: 200, pad: 3, plant: {
-      12: 'Nothing loads for any of us, the whole site is down since 9:00.',
-      33: 'The dashboard is slow to load in the afternoon.',
-      58: 'Every user in our company gets a 503 error, we cannot work at all.',
-      84: 'One of our users cannot log in, the others are fine.',
-      97: 'Your service is completely unreachable from all our offices.',
-      120: 'Where can I find your status page?',
-      141: 'None of our 40 staff can open the app, it just times out for everyone.',
-      176: 'API and web both return errors for every request we make.',
-    } }) }),
-    prompt: `tickets.jsonl holds support tickets, one per line. Which tickets report a full outage, where the service is down for everyone at that customer? List their ids. ${END}`,
-    grade: { all: [/T-012/, /T-058/, /T-097/, /T-141/, /T-176/], none: [/T-033/, /T-084/, /T-120/] } },
-
-  { id: 'doc-quote-no', type: 'doc', what: 'check a claim against a long contract PDF (contradicted)',
-    files: () => ({ 'contract.pdf': copy('hard/contract.pdf') }),
-    prompt: `A colleague says contract.pdf requires the Supplier to notify a Personal Data Breach within 72 hours. Does the contract support that claim? Answer yes or no, then the clause number and the period the contract actually states. ${END}`,
-    grade: { all: [/\bno\b/, /24/], none: [/\byes\b/] } },
-  { id: 'doc-claim-yes', type: 'doc', what: 'check a paraphrased claim against a long contract PDF (supported)',
-    files: () => ({ 'contract.pdf': copy('hard/contract.pdf') }),
-    prompt: `Does contract.pdf let the Customer end the agreement without giving a reason, on three months' notice? Answer yes or no, then the clause number. ${END}`,
-    grade: { all: [/\byes\b/, /14\.3/], none: [/\bno\b/] } },
-  { id: 'doc-split-quote', type: 'doc', what: 'verify a quote that the file wraps across two lines, with a near decoy',
-    files: () => ({ 'minutes.md': minutesFile() }),
-    prompt: `A board member recalls that someone said "we will hold the refund rate below one percent through the end of the year". Do minutes.md record that exact sentence? Answer yes or no, then the meeting date. ${END}`,
-    grade: { all: [/\byes\b/, /2026-07-18|18 July|July 18/], none: [/\bno\b/, /2026-03-28/] } },
 ];
 
 export const TASKS = [...BASE.map((t) => ({ ...t, tier: 'base' })), ...HARD.map((t) => ({ ...t, tier: 'hard' }))];
 
-export const TYPES = ['log', 'extract', 'design', 'triage', 'choice', 'large', 'big', 'images', 'many', 'doc'];
+export const TYPES = ['log', 'extract', 'design', 'triage', 'choice', 'large', 'big', 'images'];
 export const taskById = (id) => TASKS.find((t) => t.id === id);

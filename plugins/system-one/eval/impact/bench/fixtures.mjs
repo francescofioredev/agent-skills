@@ -107,11 +107,11 @@ export function snippets({ seed, n = 40, answer }) {
   return files;
 }
 
-export function tickets({ seed, n = 40, plant = {}, pad = 2 }) {
+export function tickets({ seed, n = 40, plant = {} }) {
   const g = rng(seed);
   const asks = ['How do I add a second admin?', 'The export button is greyed out, why?', 'Can I change the invoice address?', 'Where do I find the API key?', 'Is there a mobile app?', 'The dashboard shows yesterday\'s numbers.', 'Please add a Spanish translation.', 'Can I export invoices as PDF?'];
   const rows = [];
-  for (let i = 1; i <= n; i++) rows.push({ id: `T-${String(i).padStart(pad, '0')}`, from: `customer-${g.int(100, 999)}`, text: plant[i] ?? g.pick(asks) });
+  for (let i = 1; i <= n; i++) rows.push({ id: `T-${String(i).padStart(2, '0')}`, from: `customer-${g.int(100, 999)}`, text: plant[i] ?? g.pick(asks) });
   return rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 }
 
@@ -256,74 +256,6 @@ export const flagNoise = [
   (g) => `WARN  [payments] 3ds challenge timed out for order ${g.int(100000, 999999)}`,
 ];
 
-export function chats({ seed, n = 2400, plant = {} }) {
-  const g = rng(seed);
-  const topics = [
-    ['Hi, my parcel is late, it said Tuesday.', 'Sorry about that, the carrier shows it out for delivery today.'],
-    ['I logged in from my new phone, is that why you emailed me?', 'Yes, we send a notice for every new device. Nothing else to do.'],
-    ['Can I change the delivery address on my open order?', 'Done, the new address is saved on the order.'],
-    ['I moved, so I updated my saved address. Will old orders change?', 'No, only new orders use the new address.'],
-    ['The app logged me out on my laptop.', 'Sessions end after 30 days. Please sign in again.'],
-    ['Do you ship to Norway?', 'We do, delivery takes 4 to 6 working days.'],
-    ['I signed in from a hotel in Madrid while travelling, all fine, just checking.', 'Thanks for letting us know, that sign-in looks normal.'],
-    ['How do I get an invoice for my order?', 'You can download it under Orders, then Invoice.'],
-    ['My discount code does not apply.', 'That code expired last week, here is a new one.'],
-  ];
-  const rows = [];
-  for (let i = 1; i <= n; i++) {
-    const chat = `C-${String(i).padStart(5, '0')}`;
-    const [a, b] = plant[i] ?? g.pick(topics);
-    rows.push({ chat, from: 'customer', text: a }, { chat, from: 'agent', text: b });
-    for (let k = g.int(0, 3); k > 0; k--) rows.push({ chat, from: g.pick(['customer', 'agent']), text: g.pick(['Thanks!', 'Anything else I can help with?', 'Great, that works.', 'Have a nice day.', 'One moment please.']) });
-  }
-  return rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
-}
-
-export function productLines({ seed, n = 6000, plant }) {
-  const g = rng(seed);
-  const names = ['stacking cups', 'wooden puzzle', 'plush rabbit', 'bath boat', 'shape sorter', 'kite', 'marble run', 'chess set', 'paint kit', 'train set'];
-  const blurbs = [
-    'Soft edges, made for little hands.', 'Suitable from 12 months.', 'Non-toxic, child-safe paint.', 'Loved by toddlers and parents alike.',
-    'Toddler-friendly rounded corners.', 'Machine washable at 30 degrees.', 'Comes in a recycled cardboard box.', 'Batteries not included.',
-    'Assembly takes about ten minutes.', 'Made from FSC-certified beech.',
-  ];
-  const rows = [];
-  for (let i = 0; i < n; i++) rows.push({ sku: `TOY-${String(10000 + i * 7 + g.int(0, 6)).padStart(5, '0')}`, name: `${g.pick(['Oak', 'Maple', 'Cotton', 'Bright'])} ${g.pick(names)}`, price: g.int(600, 9000) / 100, description: `${g.pick(blurbs)} ${g.pick(blurbs)}` });
-  rows.splice(Math.floor(n * 0.77), 0, plant);
-  return rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
-}
-
-export function notes({ seed, n = 250, plant = {} }) {
-  const g = rng(seed);
-  const subjects = ['retry policy', 'cache warmup', 'log levels', 'feature flags', 'database migrations', 'API pagination', 'error budgets', 'secrets loading', 'deploy freeze', 'cron jobs', 'health checks', 'tracing headers', 'webhook retries', 'TLS certificates', 'partner API keys', 'on-call handover'];
-  const periodic = (s) => g.pick([`The ${s} review happens every ${g.int(2, 12)} weeks.`, `Someone checks ${s} dashboards every ${g.int(1, 30)} days.`, `${s[0].toUpperCase()}${s.slice(1)} settings were last changed ${g.int(2, 40)} days ago.`]);
-  const files = {};
-  for (let i = 1; i <= n; i++) {
-    const s = subjects[(i - 1) % subjects.length];
-    files[`notes/note-${String(i).padStart(3, '0')}.md`] = `# ${s[0].toUpperCase()}${s.slice(1)}\n\nOwned by team ${g.pick(['blue', 'green', 'orange', 'violet'])}. ${periodic(s)} ${g.pick(['Ask in the platform channel before changing it.', 'Defaults are fine for most services.', 'See the runbook for edge cases.'])}\n`;
-  }
-  Object.assign(files, plant);
-  return files;
-}
-
-export function minutes({ seed, meetings = 160, plant = {} }) {
-  const g = rng(seed);
-  const said = ['the backlog grew by', 'support volume fell by', 'the release slipped by', 'the hiring plan adds', 'churn moved by'];
-  const wrap = (text) => text.match(/.{1,70}(\s|$)/g).map((l) => l.trimEnd());
-  const out = ['# Leadership meeting minutes', ''];
-  const t0 = Date.parse('2026-01-05T00:00:00Z');
-  for (let m = 0; m < meetings; m++) {
-    const date = iso(t0 + m * 86400000 * 2).slice(0, 10);
-    out.push(`## Meeting ${date}`, '');
-    for (let p = 0; p < 7; p++) {
-      const para = Array.from({ length: g.int(3, 6) }, () => `${g.pick(['Anna', 'Marco', 'Lea', 'Tom', 'Sara'])} said ${g.pick(said)} ${g.int(2, 40)} ${g.pick(['items', 'percent', 'days', 'people'])} since the last meeting.`).join(' ');
-      out.push(...wrap(para), '');
-    }
-    if (plant[date]) out.push(...plant[date], '');
-  }
-  return out.join('\n');
-}
-
 const shotCss = `body{padding:36px 48px;width:804px}h2{font-size:24px;margin:0 0 6px}.sub{color:#666;font-size:14px;margin-bottom:22px}
 table{border-collapse:collapse;width:100%;font-size:16px}td{padding:9px 4px;border-bottom:1px solid #eee}td:last-child{text-align:right}
 .tot td{font-weight:700;font-size:18px;border-bottom:none}.btn{margin-top:22px;background:#1f7a4d;color:#fff;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:600}`;
@@ -361,30 +293,8 @@ ${items.map(([n, p]) => `<tr><td>${n}</td><td>€${p.toFixed(2)}</td></tr>`).joi
 <tr><td>Paid with ${pay[0]}</td><td>${pay[1]}</td></tr>${extra}</table>`, shotCss.replace('width:804px', 'width:420px'));
 }
 
-export function contractHtml() {
-  const g = rng(61);
-  const heads = ['Definitions', 'Services', 'Fees', 'Invoicing', 'Service levels', 'Support', 'Customer data', 'Security', 'Data protection', 'Confidentiality', 'Intellectual property', 'Warranties', 'Liability', 'Term and termination', 'Exit', 'Insurance', 'Audit', 'Subcontracting', 'Notices', 'General'];
-  const plant = {
-    '9.2': "The Supplier shall notify the Customer of any Personal Data Breach without undue delay and in any case within twenty-four (24) hours of becoming aware of it.",
-    '9.6': 'The Supplier shall report security incidents that do not involve Personal Data within seventy-two (72) hours.',
-    '14.1': "The Supplier may terminate this Agreement for convenience on one hundred and eighty (180) days' written notice.",
-    '14.3': "The Customer may terminate this Agreement for convenience on ninety (90) days' written notice to the Supplier.",
-    '14.4': 'Either party may terminate this Agreement with immediate effect if the other party commits a material breach that is not remedied within thirty (30) days.',
-  };
-  const out = ['<h1>Master Services Agreement</h1><p>Between Example Buyer AG (the "Customer") and Example Cloud Ltd (the "Supplier").</p>'];
-  heads.forEach((h, s) => {
-    out.push(`<h2>${s + 1}. ${h}</h2>`);
-    for (let c = 1; c <= 24; c++) {
-      const id = `${s + 1}.${c}`;
-      out.push(`<p><b>${id}</b> ${plant[id] ?? `The ${g.pick(['Supplier', 'Customer'])} ${g.pick(['shall', 'may', 'will'])} ${g.pick(['provide', 'review', 'maintain', 'document', 'agree'])} the ${h.toLowerCase()} ${g.pick(['schedule', 'records', 'procedures', 'reports'])} ${g.pick(['each quarter', 'on request', 'within thirty (30) days', 'at least once a year'])}, subject to clause ${g.int(1, 20)}.${g.int(1, 14)} and the ${g.pick(['Order Form', 'Service Description', 'Data Processing Addendum'])}. ${g.pick(['Any change requires written agreement.', 'Reasonable costs are borne by the requesting party.', 'This does not limit any other right under this Agreement.'])}`}</p>`);
-    }
-  });
-  return page(out.join('\n'), `body{padding:56px 64px;font-size:13px;line-height:1.55}h1{font-size:24px}h2{font-size:16px;margin-top:26px}p{margin:8px 0}`);
-}
-
 const pad2 = (i) => String(i).padStart(2, '0');
 Object.assign(RENDERED,
   Object.fromEntries(Array.from({ length: 12 }, (_, k) => [`hard/checkout-${pad2(k + 1)}.png`, { html: () => checkoutHtml(k + 1, k + 1 === 8 ? '4.50' : '4.90'), size: '900,600' }])),
   Object.fromEntries(Array.from({ length: 12 }, (_, k) => [`hard/region-${pad2(k + 1)}.png`, { html: () => regionHtml(k + 1), size: '900,300' }])),
-  Object.fromEntries(Array.from({ length: 15 }, (_, k) => [`hard/receipt-${pad2(k + 1)}.png`, { html: () => receiptHtml(k + 1), size: '520,520' }])),
-  { 'hard/contract.pdf': { html: contractHtml, pdf: true } });
+  Object.fromEntries(Array.from({ length: 15 }, (_, k) => [`hard/receipt-${pad2(k + 1)}.png`, { html: () => receiptHtml(k + 1), size: '520,520' }])));
