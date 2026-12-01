@@ -6,7 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { serve } from '../../eval/browser/server.mjs';
 import { PILOT, TASKS, moneyRe, promptOf, taskById } from '../../eval/browser/tasks.mjs';
-import { ARMS, claudeArgs, gradeRun, imageSize, imageTokens, parseStream, plan, rowOf, selectTasks, skillWrapper, summarize } from '../../eval/browser/bench.mjs';
+import { ARMS, claudeArgs, gradeRun, imageSize, imageTokens, parseStream, plan, rowOf, selectTasks, benchWrapper, summarize, tabMatch } from '../../eval/browser/bench.mjs';
 import { estimateByModel } from '../../eval/impact/bench/bench.mjs';
 
 const post = (url, body, ua = 'Mozilla/5.0 test') => fetch(new URL('submit', url), { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua }, body: JSON.stringify(body) }).then((r) => r.json());
@@ -160,29 +160,43 @@ test('parseStream counts chrome tools, screenshots, clicks and image tokens', ()
   assert.equal(row.success, false);
 });
 
-test('claudeArgs adds the skill wrapper and the plugin per arm', () => {
+test('claudeArgs loads the bench wrapper on every arm and the plugin on skill+hook', () => {
   const o = { 'max-budget-usd': '0.5', tools: 'Read,Skill', plugin: '/p/system-one' };
-  const off = claudeArgs('hi', 'off', o, 'haiku', null);
+  const off = claudeArgs('hi', 'off', o, 'haiku', '/w');
   assert.ok(off.includes('--chrome'));
   assert.equal(off[off.indexOf('--allowedTools') + 1], 'Read,Skill,mcp__claude-in-chrome');
   assert.equal(off[off.indexOf('--model') + 1], 'haiku');
-  assert.ok(!off.includes('--plugin-dir'));
+  assert.deepEqual(off.slice(off.indexOf('--plugin-dir')), ['--plugin-dir', '/w']);
   const skill = claudeArgs('hi', 'skill', o, 'sonnet', '/w');
   assert.deepEqual(skill.slice(skill.indexOf('--plugin-dir')), ['--plugin-dir', '/w']);
   const hook = claudeArgs('hi', 'skill+hook', o, 'sonnet', '/w');
   assert.deepEqual(hook.slice(hook.indexOf('--plugin-dir')), ['--plugin-dir', '/w', '--plugin-dir', '/p/system-one']);
 });
 
-test('skillWrapper builds a plugin that carries the skill', () => {
+test('benchWrapper carries the origin guard on every arm and the skill when given', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-'));
   const skill = path.join(tmp, 'browser-lean');
   fs.mkdirSync(skill);
   fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\nname: browser-lean\n---\n');
-  const w = skillWrapper(skill, path.join(tmp, 'wrap'));
+  const w = benchWrapper(path.join(tmp, 'wrap'), 'http://localhost:5173/', skill);
   assert.equal(JSON.parse(fs.readFileSync(path.join(w, '.claude-plugin', 'plugin.json'), 'utf8')).name, 'bench-skills');
   assert.ok(fs.existsSync(path.join(w, 'skills', 'browser-lean', 'SKILL.md')));
-  assert.throws(() => skillWrapper(path.join(tmp, 'missing'), path.join(tmp, 'w2')));
+  assert.ok(fs.existsSync(path.join(w, 'guard.mjs')));
+  const [entry] = JSON.parse(fs.readFileSync(path.join(w, 'hooks', 'hooks.json'), 'utf8')).hooks.PreToolUse;
+  assert.equal(entry.matcher, 'mcp__claude-in-chrome__(navigate|tabs_create_mcp|browser_batch)');
+  assert.match(entry.hooks[0].command, /guard\.mjs" 'http:\/\/localhost:5173\/' \|\| exit 2$/);
+  const off = benchWrapper(path.join(tmp, 'off'), 'http://localhost:5173/');
+  assert.ok(fs.existsSync(path.join(off, 'guard.mjs')));
+  assert.ok(!fs.existsSync(path.join(off, 'skills')));
+  assert.throws(() => benchWrapper(path.join(tmp, 'w2'), 'http://localhost:5173/', path.join(tmp, 'missing')));
+  assert.throws(() => benchWrapper(path.join(tmp, 'w3'), 'https://example.com/'));
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('tabMatch keeps the trailing slash so another port cannot match', () => {
+  const m = tabMatch('http://localhost:5173/task?x=1');
+  assert.ok(m.includes('starts with "http://localhost:5173/"'));
+  assert.ok(!'http://localhost:51730/'.startsWith('http://localhost:5173/'));
 });
 
 test('plan and task selection', () => {

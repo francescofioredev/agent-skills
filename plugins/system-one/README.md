@@ -78,7 +78,6 @@ Claude Code stores the plugin options for you. The three credentials are stored 
 | `router`, `trim`, `screen`, `stop`, `compact` | Each hook's mode: `default`, `off`, `shadow`, `ab` or `live` | `SYSTEM_ONE_ROUTER` and so on (wins over the option) |
 | `browse` | The browse hook's mode, same values | `SYSTEM_ONE_BROWSE` (wins over the option) |
 | `browse_scale` | Scale the browse hook gives a Chrome screenshot or zoom that sets none: 0.25 to 1, default 0.5 | — |
-| `look` | Reserved for a later hook; it does nothing yet | `SYSTEM_ONE_LOOK` |
 | `daily_usd` | Daily spend cap for hooks, default 1 | `SYSTEM_ONE_DAILY_USD` (wins over the option) |
 | `usage_log` | Where the usage recorder writes | `SYSTEM_ONE_USAGE_LOG` (wins over the option) |
 | `tool_loading` | Which tools load up front instead of behind tool search: `core` (the default: `find_in`, `judge`, `rerank`, `extract`, `verify_quote`), `always` (all seven) or `deferred` (none). An empty or unknown value means `core`. | — |

@@ -8,12 +8,14 @@ import { args, callsBetween, isMain, readJsonl, round } from '../lib/util.mjs';
 import { mulberry32 } from '../impact/metrics.mjs';
 import { childEnv, estimateByModel, markdownEstimate, modeEnv } from '../impact/bench/bench.mjs';
 import { grade } from '../impact/bench/graders.mjs';
+import { GUARDED, allowedOrigins } from './guard.mjs';
 import { serve } from './server.mjs';
 import { PILOT, TASKS, promptOf, taskById } from './tasks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN = path.resolve(HERE, '../..');
 export const SKILL = path.resolve(PLUGIN, '../../skills/browser-lean');
+const GUARD = path.join(HERE, 'guard.mjs');
 const CHROME_PREFIX = 'mcp__claude-in-chrome__';
 export const ARMS = ['off', 'skill', 'skill+hook'];
 
@@ -42,21 +44,28 @@ export function plan(o) {
   return jobs;
 }
 
-// A plugin dir that carries only the skill, since --restricted ignores project and --add-dir skills.
-export function skillWrapper(skillDir, dest) {
-  if (!fs.existsSync(path.join(skillDir, 'SKILL.md'))) throw new Error(`no SKILL.md in ${skillDir}`);
+// Every arm gets this plugin dir: the origin guard always, the skill on skill arms, since --restricted ignores project and --add-dir skills.
+export function benchWrapper(dest, origin, skillDir = null) {
+  allowedOrigins(origin);
+  const site = new URL(origin).origin;
+  if (skillDir && !fs.existsSync(path.join(skillDir, 'SKILL.md'))) throw new Error(`no SKILL.md in ${skillDir}`);
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(path.join(dest, '.claude-plugin'), { recursive: true });
-  fs.writeFileSync(path.join(dest, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'bench-skills', version: '0.0.0', description: 'Benchmark wrapper for one skill.' }));
-  fs.cpSync(skillDir, path.join(dest, 'skills', path.basename(skillDir)), { recursive: true });
+  fs.writeFileSync(path.join(dest, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'bench-skills', version: '0.0.0', description: 'Benchmark wrapper: origin guard and one skill.' }));
+  fs.copyFileSync(GUARD, path.join(dest, 'guard.mjs'));
+  // `|| exit 2` blocks the call if the guard cannot run at all.
+  const command = `node "\${CLAUDE_PLUGIN_ROOT}/guard.mjs" '${site}/' || exit 2`;
+  const matcher = `${CHROME_PREFIX}(${GUARDED.join('|')})`;
+  fs.mkdirSync(path.join(dest, 'hooks'));
+  fs.writeFileSync(path.join(dest, 'hooks', 'hooks.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command, timeout: 10 }] }] } }, null, 2));
+  if (skillDir) fs.cpSync(skillDir, path.join(dest, 'skills', path.basename(skillDir)), { recursive: true });
   return dest;
 }
 
 export function claudeArgs(prompt, arm, o, model, wrap) {
   const a = ['-p', prompt, '--chrome', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
     '--restricted', '--permission-mode', 'dontAsk', '--model', model, '--max-budget-usd', String(o['max-budget-usd']),
-    '--tools', o.tools, '--allowedTools', `${o.tools},${CHROME_PREFIX.replace(/__$/, '')}`];
-  if (arm !== 'off') a.push('--plugin-dir', wrap);
+    '--tools', o.tools, '--allowedTools', `${o.tools},${CHROME_PREFIX.replace(/__$/, '')}`, '--plugin-dir', wrap];
   if (arm === 'skill+hook') a.push('--plugin-dir', o.plugin);
   return a;
 }
@@ -183,11 +192,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const chromeScript = (body) => spawnSync('osascript', ['-e', `tell application "Google Chrome"\nset n to 0\nrepeat with w in windows\n${body}\nend repeat\nreturn n\nend tell`], { encoding: 'utf8', timeout: 10000 });
 
+// The trailing slash keeps port 5173 from matching a tab on 51730.
+export const tabMatch = (url) => `(every tab of w whose URL starts with "${new URL(url).origin}/")`;
+
 // Only tabs on this run's own localhost origin; null when Chrome cannot be asked.
 function tabsAtOrigin(url, close = false) {
   if (process.platform !== 'darwin') return null;
-  const prefix = url.replace(/\/$/, '');
-  const match = `(every tab of w whose URL starts with "${prefix}")`;
+  const match = tabMatch(url);
   const r = chromeScript(`set n to n + (count of ${match})${close ? `\nclose ${match}` : ''}`);
   const n = Number.parseInt(r.stdout, 10);
   return r.status === 0 && Number.isFinite(n) ? n : null;
@@ -206,9 +217,10 @@ async function runOne(job, o, outDir) {
   const data = path.join(dir, 'data');
   fs.mkdirSync(cwd, { recursive: true });
   fs.mkdirSync(data, { recursive: true });
-  const wrap = job.arm === 'off' ? null : skillWrapper(o.skill, path.join(dir, 'wrap'));
   const server = serve(job.task);
   await server.ready;
+  let wrap;
+  try { wrap = benchWrapper(path.join(dir, 'wrap'), server.url, job.arm === 'off' ? null : o.skill); } catch (e) { await server.close(); throw e; }
   const env = childEnv(process.env, { CLAUDE_PLUGIN_DATA: '', SYSTEM_ONE_DATA: data, ...(job.arm === 'skill+hook' ? modeEnv(o.modes) : {}) });
   const raw = path.join(outDir, 'raw', `${job.key}.jsonl`);
   fs.mkdirSync(path.dirname(raw), { recursive: true });

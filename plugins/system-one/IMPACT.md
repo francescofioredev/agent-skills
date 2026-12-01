@@ -46,7 +46,7 @@ Overall, subagents run 3.44 per task [1.20, 7.35] and cost $8.00 per task [5.36,
 
 ## Browser baseline
 
-Taken before the browser hooks went live: every Chrome session the retention window still held, up to 2026-12-01 16:38:34 UTC. 39 of the 182 sessions scanned called a Chrome tool, across 14 projects, mostly web projects (client sites, a platform monorepo) and a few tooling repos.
+Taken before the browser hooks went live: every Chrome session the retention window still held, up to 2026-12-01 16:38:34 UTC. 39 of the 182 sessions scanned called a Chrome tool, across 14 projects.
 
 | measure | value |
 |---|---|
@@ -56,14 +56,14 @@ Taken before the browser hooks went live: every Chrome session the retention win
 | Images inside `browser_batch` results | 799 of 1,328 |
 | Images per session | median 13, p90 110, max 214 |
 | Image share of peak context | median 1.8%, mean 4.2%, p90 11.6%, max 33.6% |
-| Cost of images in the cache | $16.19 (reads $11.19, writes $4.99) of $3,909.80 session cost |
 | Image share of Chrome-session cost | 0.4% [0.2%, 0.7%] |
-| Highest single session | 9.8% (76 images in a wiki project) |
+| Image cost split | cache reads 69%, cache writes 31% |
+| Highest single session | 9.8% (76 images) |
 | Clicks by coordinate / by `ref` | 579 / 95 |
 | Screenshots with `scale` below 1 | 898 of 1,076 |
 | `find` / `read_page` / `form_input` calls | 99 / 17 / 3 |
 
-Ceiling if each screenshot cost a quarter of today's tokens: $12.14 saved, 0.3% of Chrome-session cost. The 14 sessions with 30 or more images hold $13.40 of the $16.19.
+Ceiling if each screenshot cost a quarter of today's tokens: 75% of the image cost saved, 0.3% of Chrome-session cost. The 14 sessions with 30 or more images hold 83% of the image cost.
 
 Method: an image costs its estimated tokens (long edge cut to 1568 px, then width × height ÷ 750, at most 1,600) at the cache-read rate of every later call in the same thread until the next compaction, plus one cache write at the next call. Streaming duplicates and forked files count once. The interval is a bootstrap over sessions (2,000 draws, seed 1). Costs are list price, so they are estimates; with 39 sessions the per-project rows are single digits and their intervals are wide.
 
@@ -195,7 +195,7 @@ The plugin still did not help on this benchmark. On the base tier both models so
 
 Does the `browser-lean` skill, alone or with the `browse` hook, cut tokens on browser tasks without losing success? Ten synthetic pages, each served by a throwaway HTTP server on `localhost` for one run: a signup form, settings toggles, a sortable table, a form with an error flow, look-alike buttons, a long page, a checkout, a search with filters, a modal and dependent selects. The pages load nothing from outside localhost. Each task is graded in code: a final `ANSWER:` line, the submissions the page made to its server, or both.
 
-Each run is `claude -p --chrome --restricted --no-session-persistence --permission-mode dontAsk` with claude.ai connectors off, in a fresh directory, with `Read,Grep,Glob,Skill,ToolSearch` and the Chrome tools allowed; no Bash, so every request the server logs comes from the browser. Three arms: `off`; `skill`, the skill loaded through a wrapper plugin; and `skill+hook`, which also loads system-one with `browse=live` and every other feature at its default, off. Runs go one at a time. When a run ends, the page closes itself or the CLI closes its tab, and a beacon tells the server; on macOS the runner also checks that no tab is left on the run's origin.
+Each run is `claude -p --chrome --restricted --no-session-persistence --permission-mode dontAsk` with claude.ai connectors off, in a fresh directory, with `Read,Grep,Glob,Skill,ToolSearch` and the Chrome tools allowed; no Bash, so every request the server logs comes from the browser. Three arms: `off`; `skill`, the skill loaded through a wrapper plugin; and `skill+hook`, which also loads system-one with `browse=live` and every other feature at its default, off. Every arm also loads a PreToolUse guard that denies `navigate` and `tabs_create_mcp`, alone or inside `browser_batch`, to any URL off the run's origin, and denies the call if it cannot check it. Runs go one at a time. When a run ends, the page closes itself or the CLI closes its tab, and a beacon tells the server; on macOS the runner also checks that no tab is left on the run's origin.
 
 Each row records success, cost, turns, wall time, tokens, screenshots and their pixel sizes, image tokens estimated as width × height / 750 from the vision docs, clicks by ref and by coordinate, `read_page`, `find` and other Chrome tool calls, whether the skill was invoked, navigations off the run's origin, and whether the tab closed.
 
