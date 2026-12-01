@@ -21,7 +21,7 @@ export const FLAGS = {
   list: false, estimate: false, 'dry-run': false, json: false,
   tasks: '', arms: ARMS.join(','), runs: '1', out: '', work: '', model: 'sonnet', models: '', 'max-budget-usd': '0.5', 'max-total-usd': '0',
   modes: 'browse=live', tools: 'Read,Grep,Glob,Skill,ToolSearch', rows: '', timeout: '300', claude: 'claude',
-  plugin: PLUGIN, skill: SKILL, seed: '1', boot: '2000', settle: '3', 'close-tabs': 'page',
+  plugin: PLUGIN, skill: SKILL, seed: '1', boot: '2000', settle: '10', 'close-tabs': 'page',
 };
 
 // `--tasks pilot` or a list of ids, mixable.
@@ -181,11 +181,22 @@ export function rowOf(job, parsed, g, { wall_ms, plugin_usd = 0, exit = 0, url =
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Fallback for a tab the page could not close itself: only tabs on this run's localhost origin.
-function closeTabsByOrigin(url) {
+const chromeScript = (body) => spawnSync('osascript', ['-e', `tell application "Google Chrome"\nset n to 0\nrepeat with w in windows\n${body}\nend repeat\nreturn n\nend tell`], { encoding: 'utf8', timeout: 10000 });
+
+// Only tabs on this run's own localhost origin; null when Chrome cannot be asked.
+function tabsAtOrigin(url, close = false) {
+  if (process.platform !== 'darwin') return null;
   const prefix = url.replace(/\/$/, '');
-  const script = `tell application "Google Chrome" to repeat with w in windows\nclose (every tab of w whose URL starts with "${prefix}")\nend repeat`;
-  return spawnSync('osascript', ['-e', script], { stdio: 'ignore', timeout: 10000 }).status === 0;
+  const match = `(every tab of w whose URL starts with "${prefix}")`;
+  const r = chromeScript(`set n to n + (count of ${match})${close ? `\nclose ${match}` : ''}`);
+  const n = Number.parseInt(r.stdout, 10);
+  return r.status === 0 && Number.isFinite(n) ? n : null;
+}
+
+async function waitTabClosed(server, seconds) {
+  for (let t = 0; t < seconds * 2 && !server.tabClosed(); t += 1) await sleep(500);
+  if (server.tabClosed()) return true;
+  return tabsAtOrigin(server.url) === 0;
 }
 
 async function runOne(job, o, outDir) {
@@ -217,9 +228,8 @@ async function runOne(job, o, outDir) {
   });
   const end = new Date();
   server.finish();
-  await sleep(Number(o.settle) * 1000);
-  let closed = server.tabClosed();
-  if (!closed && o['close-tabs'] === 'osascript') { closeTabsByOrigin(server.url); await sleep(1000); closed = server.tabClosed(); }
+  let closed = await waitTabClosed(server, Number(o.settle));
+  if (!closed && o['close-tabs'] === 'osascript') { tabsAtOrigin(server.url, true); closed = await waitTabClosed(server, 2); }
   const parsed = parseStream(fs.readFileSync(raw, 'utf8').split('\n'));
   const g = gradeRun(job.task, parsed.text, server.subs);
   const plugin_usd = job.arm === 'skill+hook' ? round(callsBetween(data, start, end).reduce((s, c) => s + (Number(c.usd) || 0), 0), 6) : 0;
@@ -289,7 +299,7 @@ export function markdownByModel(rows, opts) {
 
 export function markdownRuns(rows) {
   const lines = ['| run | success | why | $ | turns | input tokens | screenshots | image tokens (est) | ref / coord clicks | tab closed |', '|---|---|---|---|---|---|---|---|---|---|'];
-  for (const r of rows) lines.push(`| ${r.task}.${r.arm}.${r.model}.${r.run} | ${r.success} | ${r.state_why ?? (r.answer_ok ? '–' : 'answer')} | ${r.cost_usd} | ${r.num_turns} | ${r.total_input_tokens} | ${r.screenshots} | ${r.image_tokens_est} | ${r.clicks_ref} / ${r.clicks_coord} | ${r.tab_closed} |`);
+  for (const r of rows) lines.push(`| ${r.task}.${r.arm}.${r.model}.${r.run} | ${r.success} | ${r.state_why ?? (r.answer_ok ? '–' : 'answer')} | ${round(r.cost_usd ?? 0, 4)} | ${r.num_turns} | ${r.total_input_tokens} | ${r.screenshots} | ${r.image_tokens_est} | ${r.clicks_ref} / ${r.clicks_coord} | ${r.tab_closed} |`);
   return lines.join('\n');
 }
 
@@ -325,7 +335,7 @@ async function main() {
     spent += row.cost_usd ?? 0;
     rows.push(row);
     fs.appendFileSync(runsFile, `${JSON.stringify(row)}\n`);
-    process.stderr.write(`${j.key} success=${row.success}${row.state_why ? ` (${row.state_why})` : ''} $${row.cost_usd} ${Math.round(row.wall_ms / 1000)}s shots=${row.screenshots} tab_closed=${row.tab_closed}${row.error ? ` ${row.error}` : ''}\n`);
+    process.stderr.write(`${j.key} success=${row.success}${row.state_why ? ` (${row.state_why})` : ''} $${round(row.cost_usd ?? 0, 4)} ${Math.round(row.wall_ms / 1000)}s shots=${row.screenshots} tab_closed=${row.tab_closed}${row.error ? ` ${row.error}` : ''}\n`);
   }
   if (rows.length < jobs.length) process.stderr.write(`stopped at the $${cap} Claude cap after ${rows.length} of ${jobs.length} runs\n`);
   const opts = { boot: Number(o.boot), seed: Number(o.seed) };
