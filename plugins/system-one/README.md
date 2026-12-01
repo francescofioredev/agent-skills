@@ -175,6 +175,8 @@ A `choice` answer carries `probabilities`, `confidence` and `answer`. A `score` 
 
 A list field stops at 10 items unless you set `max_items`; `capped: true` means there were more. Answers may carry extra fields, such as `batched`.
 
+Field types are Clairic's: `text`, `number`, `compute`, `date`, `time`, `datetime`, `duration`, `boolean`, `enum`, `object`, `list`, `estimate`, `forecast`. `string`, `integer`, `float` and `bool` are accepted and mapped to `text`, `number` (`integer` also sets `integer: true`) and `boolean`; any other type is a tool error. Images plus PDF pages are limited to 4 per call, 4 MiB each and 8 MiB combined; over that, the tool returns an error and you split the input across calls.
+
 **`verify_quote`** (TypeSafe). Checks that a quote appears in a source, and optionally that it supports a claim.
 
 > Use verify_quote to check that notes.md says "The migration ran on staging only."

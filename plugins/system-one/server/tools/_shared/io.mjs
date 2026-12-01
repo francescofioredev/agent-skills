@@ -37,7 +37,12 @@ export function dataUrl(p) {
   } catch {
     return fail(`no such file: ${p}`);
   }
-  return { ok: true, mime, url: `data:${mime};base64,${buf.toString('base64')}` };
+  return { ok: true, mime, bytes: buf.length, pages: mime === 'application/pdf' ? pdfPages(buf) : 1, url: `data:${mime};base64,${buf.toString('base64')}` };
+}
+
+// Page objects in the file body; a PDF that hides them in compressed streams counts as one page.
+export function pdfPages(buf) {
+  return Math.max(1, (buf.toString('latin1').match(/\/Type\s*\/Page(?![A-Za-z])/g) || []).length);
 }
 
 // Provider errors keep their text; a missing Cloudflare credential gets the wording the docs promise.
