@@ -29,6 +29,15 @@ For Claude desktop and Cowork (no Claude Code needed), brand-identity is also a 
 
 In the app, add the marketplace from the Plugins menu; steps and the upload fallback (`scripts/build-plugin.sh`) are in [docs/brand-identity.md](docs/brand-identity.md#use-it-from-the-claude-app-and-cowork).
 
+For Claude Code, system-one is a plugin only:
+
+```
+/plugin marketplace add francescofioredev/agent-skills
+/plugin install system-one@francesco-skills
+```
+
+Credentials, settings and hook switches are in [plugins/system-one/README.md](plugins/system-one/README.md).
+
 Without `-g` the skill goes into the current project. Without `-a claude-code` the CLI asks which agents to install for. Remove one with `npx skills remove <name>`, and update with `npx skills update`.
 
 ## Skills
@@ -45,7 +54,7 @@ Without `-g` the skill goes into the current project. Without `-a claude-code` t
 
 | Plugin | What it does | Install |
 |---|---|---|
-| [system-one](docs/system-one.md) | Small typed models (Jev, Clairic, Clef) inside Claude Code: MCP tools, a prompt router and guard hooks. Hooks run in shadow until you switch them on; a daily cap stops hook spend. | `/plugin install system-one@francesco-skills` |
+| [system-one](plugins/system-one/README.md) | Small typed models (Jev, Clairic, Clef) inside Claude Code: seven MCP tools, a prompt router and guard hooks. Hooks are off until you switch them on; a daily cap stops hook spend. Needs Node 22 and your own TypeSafe and Cloudflare keys. Unofficial. Reference: [docs/system-one.md](docs/system-one.md). | `/plugin install system-one@francesco-skills` |
 
 ### Published separately
 
