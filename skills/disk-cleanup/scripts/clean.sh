@@ -1,8 +1,10 @@
 #!/bin/bash
-# Usage: clean.sh tmp | caches | "<hotspot label>" ...  — deletes only what is named.
+# Usage: clean.sh [--dry-run] tmp | caches | "<hotspot label>" ...  — deletes only what is named.
 set -u
+DRY=0; [ "${1:-}" = --dry-run ] && { DRY=1; shift; }
 SKILL="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$HOME/.local/state/disk-cleanup"
+STATE="${DISK_CLEANUP_STATE:-$HOME/.local/state/disk-cleanup}"
+HOTSPOTS="${DISK_CLEANUP_HOTSPOTS:-$SKILL/hotspots.tsv}"
 TMPROOT="/private/tmp/claude-$(id -u)"
 mkdir -p "$STATE"
 
@@ -25,11 +27,11 @@ clean_tmp() {
 "
     done < <(find "$s" -maxdepth 3 -name .git 2>/dev/null)
     [ "$dirty" = 1 ] && continue
-    rm -rf "$s"
+    if [ "$DRY" = 1 ]; then echo "would remove: $s"; else rm -rf "$s"; fi
   done
-  find "$TMPROOT" -mindepth 1 -maxdepth 1 -type d -empty -delete
+  [ "$DRY" = 1 ] || find "$TMPROOT" -mindepth 1 -maxdepth 1 -type d -empty -delete
   # Removed worktrees leave metadata in their parent repo; branches are kept.
-  printf "%s" "$repos" | sort -u | while read -r gd; do
+  [ "$DRY" = 1 ] || printf "%s" "$repos" | sort -u | while read -r gd; do
     [ -d "$gd" ] && git --git-dir="$gd" worktree prune
   done
 }
@@ -42,9 +44,10 @@ clean_hotspot() {
     [ "$want" != caches ] && [ "$want" != "$label" ] && continue
     found=1
     p="${path/#\~/$HOME}"
+    if [ "$DRY" = 1 ]; then echo "would clean: $label (${cmd:-rm -rf $path})"; continue; fi
     echo "cleaning: $label"
     if [ -n "$cmd" ]; then (eval "$cmd") 2>&1 | tail -1; else rm -rf "$p"; fi
-  done < <(grep -v '^#' "$SKILL/hotspots.tsv")
+  done < <(grep -v '^#' "$HOTSPOTS")
   [ "$found" = 1 ] || echo "no cleanable hotspot named: $want"
 }
 
@@ -55,6 +58,7 @@ for arg in "$@"; do
   esac
 done
 
+[ "$DRY" = 1 ] && { echo "dry run: nothing deleted"; exit 0; }
 after=$(free_g)
 printf "%s\tbefore=%sG\tafter=%sG\t%s\n" "$(date +%F)" "$before" "$after" "$*" >> "$STATE/history.log"
 echo "free: ${before}G → ${after}G"

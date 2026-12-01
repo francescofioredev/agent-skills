@@ -170,4 +170,5 @@ Nav link format:
 - **`references/design-system.md`** — CSS variables, fonts, layout, component anatomy, breakpoints
 - **`assets/scaffold/`** — Project scaffold (landing page, shared CSS/JS/favicon, empty manifest)
 - **`assets/section-template/`** — Section boilerplate (HTML with placeholders, universal Chart.js app.js, styles)
+- **`assets/examples/`** — Sample `.md` and `.xlsx` (made-up coffee shop sales) to try the skill
 - **`scripts/parse_xlsx.py`** — XLSX parser with `--summary` and `--sheets` flags

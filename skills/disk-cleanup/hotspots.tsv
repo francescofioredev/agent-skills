@@ -7,7 +7,6 @@ cache	go build cache	~/Library/Caches/go-build	go clean -cache
 cache	pnpm store	~/Library/pnpm/store	pnpm store prune
 cache	Xcode module cache	~/Library/Developer/Xcode/DerivedData/ModuleCache.noindex
 cache	puppeteer browsers	~/.cache/puppeteer
-cache	codex runtimes	~/.cache/codex-runtimes
 cache	pip cache	~/Library/Caches/pip
 cache	Homebrew cache	~/Library/Caches/Homebrew	brew cleanup -s
 cache	unavailable simulators	-	xcrun simctl delete unavailable

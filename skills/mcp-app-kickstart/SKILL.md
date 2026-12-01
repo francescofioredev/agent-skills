@@ -9,7 +9,14 @@ description: |
 
 Turn a rough idea into a running MCP App project with a structured build plan.
 
-**Requires skills**: `/mcp-apps-builder` (implementation patterns) and `/ui-ux-pro-max` (visual design). Invoke them explicitly at the workflow points specified below — do not reimplement what those skills cover.
+**Companion skills**: `/mcp-apps-builder` (implementation patterns) and `/ui-ux-pro-max` (visual design). Invoke them explicitly at the workflow points specified below — do not reimplement what those skills cover.
+
+Install if missing (the scaffold in Phase 2 also drops `mcp-apps-builder` into the project's `.claude/skills/`):
+```bash
+npx skills add mcp-use/mcp-use --skill mcp-apps-builder -a claude-code
+npx skills add nextlevelbuilder/ui-ux-pro-max-skill --skill ui-ux-pro-max -a claude-code
+```
+If a companion is not available, say so, continue with your own judgement and the files in `references/`, and tell the user which part is unchecked.
 
 ## Workflow
 
@@ -58,7 +65,9 @@ npm run dev
 ```
 
 ### 4. Verify
-Confirm Inspector loads at `http://localhost:3000/inspector`. If it does, the project is ready.
+`npm run dev` prints the MCP endpoint and Inspector URL (`http://localhost:3000/mcp/inspector`; the port moves up if 3000 is taken). Open it; if it loads, the project is ready.
+
+If dev fails with `"./server" is not exported`, or says the entry must default-export the server: in `index.ts` import from `"mcp-use"` instead of `"mcp-use/server"`, and replace the `server.listen()` call with `export default server;`. (Template and latest `mcp-use` were out of step on 2026-12-01.)
 
 ---
 
