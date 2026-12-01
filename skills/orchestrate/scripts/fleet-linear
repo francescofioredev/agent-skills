@@ -902,7 +902,9 @@ def execute(p, m, ws, api, store):
                     if obj.get(f) is not None and f not in it["drop"]:
                         inp[f] = obj[f]
                 key = "content" if "content" in inp else "description"
-                inp[key] = with_dates(inp.get(key), obj, it["drop"])
+                text = with_dates(inp.get(key), obj, it["drop"])
+                if text:
+                    inp[key] = text  # Linear refuses an explicit null description
                 node = create_dated(api, M_PROJECT, "projectCreate", inp, obj, DATE_FIELDS["project"], key)["project"]
                 # saved before linking, without sum, so a crash here re-links on the next apply
                 ws["projects"][ref] = {"id": node["id"], "url": node.get("url"), "team": m["team"]}

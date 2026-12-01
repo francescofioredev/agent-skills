@@ -871,6 +871,63 @@ def cmd_whoami(repo, args, out):
     out.emit({"session": sid, "person": person}, ["session\t%s" % sid, "person\t%s" % person])
 
 
+INIT_GITIGNORE = """.DS_Store
+__pycache__/
+*.pyc
+
+# scratch stays local; the dir itself is kept
+programs/*/waves/*/scratch/*
+!programs/*/waves/*/scratch/.gitkeep
+
+# never commit secrets
+.env
+.env.*
+*.pem
+*.key
+"""
+
+
+def init_files():
+    """Files a new state repo starts with, from this checkout or a published skill folder."""
+    own = Path(__file__).resolve().parent.parent
+    tmpl = next((d for d in (own / "assets" / "templates" / "wave", own / "templates" / "wave") if d.is_dir()), None)
+    proto = next((f for f in (own / "references" / "protocol.md", own / "AGENTS.md") if f.is_file()), None)
+    if tmpl is None or proto is None:
+        raise FleetError(EXIT_USAGE, "templates or protocol not found next to %s" % Path(__file__).resolve())
+    files = {"AGENTS.md": proto.read_text(encoding="utf-8"), ".gitignore": INIT_GITIGNORE,
+             "registry/owners.json": json.dumps({"areas": {}}, indent=2) + "\n",
+             "registry/numbers/.gitkeep": "", "programs/.gitkeep": ""}
+    for f in sorted(tmpl.rglob("*")):
+        if f.is_file() and f.name != ".DS_Store":
+            files["templates/wave/" + f.relative_to(tmpl).as_posix()] = f.read_text(encoding="utf-8")
+    return files
+
+
+def cmd_init(args, out):
+    target = args.path or os.environ.get("FLEET_ROOT")
+    if not target:
+        raise FleetError(EXIT_USAGE, "give a path or set FLEET_ROOT")
+    root = Path(target).expanduser().resolve()
+    files = init_files()
+    clash = [rel for rel, text in files.items()
+             if (root / rel).exists() and (not (root / rel).is_file() or (root / rel).read_text(encoding="utf-8") != text)]
+    if clash:
+        raise FleetError(EXIT_CONFLICT, "refusing to overwrite in %s: %s" % (root, ", ".join(sorted(clash))))
+    new = [rel for rel in files if not (root / rel).exists()]
+    for rel in new:
+        write_file(root / rel, files[rel])
+    if not (root / ".git").exists():
+        p = subprocess.run(["git", "init", "-q", str(root)], capture_output=True, text=True, env=git_env())
+        if p.returncode != 0:
+            raise FleetError(EXIT_GIT, "git init failed: %s" % p.stderr.strip())
+    repo = Repo(root)
+    committed = bool(new) and repo.commit_paths([root / rel for rel in new], "Start fleet state")
+    if new and not committed:
+        warn("files written but nothing new to commit")
+    out.emit({"path": str(root), "created": new, "committed": committed},
+             [str(root)] + ["created\t%s" % rel for rel in new] + ([] if new else ["already initialised"]))
+
+
 def frontmatter(path):
     try:
         text = path.read_text(encoding="utf-8")
@@ -1276,6 +1333,8 @@ def build_parser():
         sp.set_defaults(fn=fn)
         return sp
 
+    sp = add("init", cmd_init, "create a state repo at PATH or $FLEET_ROOT, git init, first commit")
+    sp.add_argument("path", nargs="?")
     add("sync", cmd_sync, "fetch, then rebase local commits with --autostash")
     add("status", cmd_status, "owners, this session's claims, unpushed commits", (common, named))
     sp = add("claim", cmd_claim, "take an area", (common, named))
@@ -1347,6 +1406,9 @@ def main(argv=None):
         return hook_main(args.event)
     out = Out(args.json)
     try:
+        if args.cmd == "init":
+            args.fn(args, out)
+            return EXIT_OK
         root = root_dir()
         if root is None:
             raise FleetError(EXIT_USAGE, "no state repo found: set FLEET_ROOT or FLEET_WORKSPACE")

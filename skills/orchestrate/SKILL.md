@@ -1,6 +1,7 @@
 ---
 name: orchestrate
-description: Run work as an orchestrator over parallel subagent lanes — Gate 0, a lean or full profile, role agents (implementer, code-reviewer, integrator, verifier…), fleet-backed state, tiered questions, one-writer integration — and bring the user only the questions lanes cannot settle. Default mode for any task with two or more independent parts, without being asked. Use on /orchestrate, or when the user says "in parallelo", "lane", "subagents", "orchestra", "più sessioni", "velocizza", "fallo in autonomia". Also tracks waves in Linear: "orchestrate linear setup" and "orchestrate linear backfill" (references/linear.md). Reads a per-repo overlay at <repo>/.claude/orchestrate.md.
+description: >-
+  Run work as an orchestrator over parallel subagent lanes — Gate 0, a lean or full profile, role agents (implementer, code-reviewer, integrator, verifier…), fleet-backed state, tiered questions, one-writer integration — and bring the user only the questions lanes cannot settle. Default mode for any task with two or more independent parts, without being asked. Use on /orchestrate, or when the user says "in parallelo", "lane", "subagents", "orchestra", "più sessioni", "velocizza", "fallo in autonomia". Also tracks waves in Linear: "orchestrate linear setup" and "orchestrate linear backfill" (references/linear.md). Reads a per-repo overlay at <repo>/.claude/orchestrate.md.
 ---
 
 # orchestrate
@@ -57,6 +58,17 @@ Every turn re-reads the whole context, so spend scales with turns × context. On
 - No agent inherits your model. `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` covers agents with no pinned model (`Explore`, `general-purpose`); when it is unset, pass `model: sonnet` to them. Never use `fork`: it always runs on your model.
 
 Shared state lives in a git repo at `$FLEET_ROOT` (synced across accounts, tools and machines). Its protocol is `references/protocol.md` and the CLI is `scripts/fleet`, both in this skill's folder; `fleet` below means that script.
+
+`fleet` not on PATH: it is `scripts/fleet` in this skill's folder. Run it as `python3 <skill folder>/scripts/fleet …`, or put that `scripts/` folder on PATH. `fleet init <path>` creates a new state repo; export `FLEET_ROOT` to it.
+
+Optional pieces. Each one helps when present; without it, use the fallback:
+- `ListAgents` and messages to peer sessions: take owners from `fleet owners` alone, pass any stable name to `--as`, and reach other sessions through `handoff/<date>-<topic>.md` plus `fleet sync`.
+- `fleet hook` wired as Claude Code hooks: run `fleet status` at session start and `fleet heartbeat` while you hold claims.
+- Connector trimming (`disabledMcpServers`): skip it; it only saves tokens.
+- `CLAUDE_CODE_SUBAGENT_MODEL`: pass `model: sonnet` to unpinned agents.
+- Several accounts: one is enough; the budget ladder reads the account you run on.
+- Linear: only with a `## Linear` overlay and an API key; otherwise track the wave in `plan.md`, `state.md` and reports.
+- `claude --bg` sessions: run lanes as subagents.
 
 ## Roles
 
