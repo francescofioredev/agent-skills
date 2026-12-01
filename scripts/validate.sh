@@ -14,6 +14,8 @@ for dir in skills/*/; do
   [ "$fname" = "$name" ] || err "$name" "frontmatter name '$fname' differs from folder"
   [[ "$name" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || err "$name" "name must be kebab-case"
   printf '%s\n' "$fm" | grep -q '^description:' || err "$name" "missing description"
+  desc=$(printf '%s\n' "$fm" | sed -n 's/^description: *//p' | head -1)
+  case "$desc" in [\"\'\|\>]*) ;; *": "*) err "$name" "description has an unquoted ': ' (breaks YAML); quote it or use >-" ;; esac
   printf '%s\n' "$fm" | grep -q 'TODO' && err "$name" "description still has a TODO"
   [ -f "docs/$name.md" ] || err "$name" "missing docs/$name.md"
   grep -q "(docs/$name.md)" README.md || err "$name" "not listed in README.md"

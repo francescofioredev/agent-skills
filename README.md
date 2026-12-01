@@ -8,8 +8,11 @@ The skills I write and use day to day with Claude Code. Each one is a folder wit
 # pick from the list
 npx skills add francescofioredev/agent-skills
 
+# one skill, for Claude Code only, in the current project, no prompts
+npx skills add francescofioredev/agent-skills --skill brand-identity -a claude-code -y
+
 # one skill, globally for your user
-npx skills add francescofioredev/agent-skills --skill brand-identity -g
+npx skills add francescofioredev/agent-skills --skill brand-identity -a claude-code -g -y
 
 # see what is in the repo without installing
 npx skills add francescofioredev/agent-skills --list
@@ -26,17 +29,17 @@ For Claude desktop and Cowork (no Claude Code needed), brand-identity is also a 
 
 In the app, add the marketplace from the Plugins menu; steps and the upload fallback (`scripts/build-plugin.sh`) are in [docs/brand-identity.md](docs/brand-identity.md#use-it-from-the-claude-app-and-cowork).
 
-Without `-g` the skill goes into the current project. Remove one with `npx skills remove <name>`, and update with `npx skills update`.
+Without `-g` the skill goes into the current project. Without `-a claude-code` the CLI asks which agents to install for. Remove one with `npx skills remove <name>`, and update with `npx skills update`.
 
 ## Skills
 
 | Skill | What it does | Needs |
 |---|---|---|
 | [brand-identity](docs/brand-identity.md) | Builds a brand identity the way a studio does, or runs one task alone: type specimens and weight building, OKLCH palette and contrast, logo balance, flat and photoreal mockups, asset kit, DTCG tokens. Light strategy, competitor audit and three territories come first in a full run. | Node 18+; Python 3 + `fonttools` for type building; ImageMagick 7; Chrome; Codex CLI for scenes (optional) |
-| [md-to-dashboard](docs/md-to-dashboard.md) | Turns a Markdown or Excel file into a section of a static dark-theme dashboard: KPI strip, Chart.js charts, sources, Cmd+K search. No build step. | Python 3 (+ `openpyxl` for .xlsx) |
-| [mcp-app-kickstart](docs/mcp-app-kickstart.md) | Takes a rough idea for an MCP App to a running project: at most 3 questions, scaffold with `create-mcp-use-app`, a PRD with three additive build steps, widget design direction. | Node, npm; companion skills `mcp-apps-builder` and `ui-ux-pro-max` |
-| [disk-cleanup](docs/disk-cleanup.md) | Weekly disk check for a developer Mac: caches, closed Claude Code scratchpads, growth since last week. Proposes, then deletes only what you pick. Has an unattended mode for scheduled runs. | macOS, bash |
-| [orchestrate](docs/orchestrate.md) | Runs multi-part work as an orchestrator over parallel subagent lanes: role agents, a git-backed state repo for claims and numbers, tiered questions, and a `lean` or `full` profile so review cost matches the stakes. | Claude Code, Python 3, git, `gh` |
+| [md-to-dashboard](docs/md-to-dashboard.md) | Turns a Markdown or Excel file into a section of a static dark-theme dashboard: KPI strip, Chart.js charts, sources, Cmd+K search. No build step. | Python 3.8+ (+ `openpyxl` for .xlsx); a browser |
+| [mcp-app-kickstart](docs/mcp-app-kickstart.md) | Takes a rough idea for an MCP App to a running project: at most 3 questions, scaffold with `create-mcp-use-app`, a PRD with three additive build steps, widget design direction. | Node 22+, npm, network; companion skills `mcp-apps-builder` and `ui-ux-pro-max` (install commands in the doc) |
+| [disk-cleanup](docs/disk-cleanup.md) | Weekly disk check for a developer Mac: caches, closed Claude Code scratchpads, growth since last week. Proposes, then deletes only what you pick. Has an unattended mode for scheduled runs. | macOS, bash; optional tools per hotspot |
+| [orchestrate](docs/orchestrate.md) | Runs multi-part work as an orchestrator over parallel subagent lanes: role agents, a git-backed state repo for claims and numbers, tiered questions, and a `lean` or `full` profile so review cost matches the stakes. | Claude Code, Python 3, git; a state repo made with `fleet init`; `gh` for PRs; Linear optional |
 
 ## Plugins
 

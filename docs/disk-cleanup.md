@@ -60,13 +60,18 @@ bash .claude/skills/disk-cleanup/scripts/clean.sh --dry-run tmp caches
 bash .claude/skills/disk-cleanup/scripts/clean.sh tmp caches
 ```
 
-`--dry-run` prints what would be removed and deletes nothing. Run it before the real thing.
+`--dry-run` prints what would be removed and deletes nothing. It must be the first argument. Run it before the real thing.
+
+What a real run cannot undo:
+
+- `tmp` deletes each closed scratchpad folder whole. Clean git worktrees inside it go too: commits on a branch stay in their repo, but commits on a detached HEAD are lost.
+- Naming a `watch` item deletes its folder with `rm -rf`. `"Docker VM disk"` removes Docker's VM image: every image, container and volume. `"Xcode archives"` removes every archived build, including the ones you need to symbolicate crash reports. Prefer `docker system prune` or Xcode's Organizer for these.
 
 ## What it scans
 
 - **Free space** on the data volume.
 - **Claude Code scratchpads** under `/private/tmp/claude-<uid>`. Sessions that are still running (`--resume=<id>` in `ps`) or changed in the last 3 hours are never touched. Dirty git worktrees inside them are skipped.
-- **Hotspots** from `hotspots.tsv`: npm, pnpm, uv, pip, Go, Homebrew, Xcode (including its module cache), SwiftPM, puppeteer, Playwright, Chrome and Docker. Each `cache` line is offered separately; the `caches` argument covers all of them, including ones the scan table lists only under their own name.
+- **Hotspots** from `hotspots.tsv`: npm, pnpm, uv, pip, Go, Homebrew, Xcode (including its module cache), SwiftPM, puppeteer and Playwright as `cache` lines; Chrome caches, Xcode archives and Docker as `watch` lines. Each `cache` line is offered separately; the `caches` argument covers all of them, including ones the scan table lists only under their own name.
 - **Docker** disk use, when the daemon answers within 10 seconds. It shows as one `Docker VM disk` line under watch items; if Docker is off or slow, the line is missing.
 - **Growth** in top-level folders of `~`, `~/Library` and your project folder, compared with the snapshot from the previous scan.
 
@@ -117,21 +122,21 @@ Scheduled agent runs in the cloud cannot reach your disk, so schedule the script
   <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
   <key>StartCalendarInterval</key>
   <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
-  <key>StandardOutPath</key><string>/tmp/disk-cleanup.log</string>
-  <key>StandardErrorPath</key><string>/tmp/disk-cleanup.log</string>
+  <key>StandardOutPath</key><string>/Users/YOU/Library/Logs/disk-cleanup.log</string>
+  <key>StandardErrorPath</key><string>/Users/YOU/Library/Logs/disk-cleanup.log</string>
 </dict>
 </plist>
 ```
 
-This runs on Sundays at 10:00 against a global install. For a project install, change `S=` to the absolute path of that project's `.claude/skills/disk-cleanup/scripts`. Then:
+This runs on Sundays at 10:00 against a global install. Replace `YOU` with your username (`whoami`); launchd does not expand `~` or `$HOME` in log paths. For a project install, change `S=` to the absolute path of that project's `.claude/skills/disk-cleanup/scripts`. Then:
 
 ```bash
-launchctl load ~/Library/LaunchAgents/local.disk-cleanup.plist
-launchctl start local.disk-cleanup
-tail /tmp/disk-cleanup.log
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.disk-cleanup.plist
+launchctl kickstart gui/$(id -u)/local.disk-cleanup
+tail ~/Library/Logs/disk-cleanup.log
 ```
 
-The log holds the scan report and the free space before and after. Stop it with `launchctl unload ~/Library/LaunchAgents/local.disk-cleanup.plist`.
+The log holds the scan report and the free space before and after. Stop it with `launchctl bootout gui/$(id -u)/local.disk-cleanup`.
 
 ## Troubleshooting
 
