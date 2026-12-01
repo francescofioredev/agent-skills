@@ -14,7 +14,7 @@
     {
       "name": "system-one",
       "source": "./plugins/system-one",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Small typed models (Jev, Clairic, Clef) inside Claude Code: MCP tools you call on demand, and hooks that stay off until you switch them on, with a daily spend cap."
     }
   ]

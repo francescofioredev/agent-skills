@@ -7,6 +7,12 @@ export const LIST_ITEMS = 10;
 const RECORD = 'record';
 const BATCHABLE_TYPES = new Set(['text', 'number', 'boolean', 'enum']);
 const BATCHABLE_KEYS = new Set(['type', 'instructions', 'enum']);
+const FIELD_TYPES = ['text', 'number', 'compute', 'date', 'time', 'datetime', 'duration', 'boolean', 'enum', 'object', 'list', 'estimate', 'forecast'];
+// JSON-style names callers reach for, mapped to the Clairic type they mean.
+const TYPE_ALIASES = { string: { type: 'text' }, integer: { type: 'number', integer: true }, float: { type: 'number' }, bool: { type: 'boolean' } };
+export const ACCEPTED_TYPES = [...FIELD_TYPES, ...Object.keys(TYPE_ALIASES)];
+export const MAX_MEDIA = 4;
+const MIB = 1024 * 1024;
 const isCredError = (e) => /^\w+ credentials: /.test(String(e));
 
 // Plain scalar fields travel as one object field: one generation instead of one per field.
@@ -23,6 +29,44 @@ export function batchFields(fields) {
   };
   for (const n of names) if (!plain.includes(n)) out[n] = fields[n];
   return { fields: out, batched: plain };
+}
+
+function spec(f, path, errors) {
+  if (!f || typeof f !== 'object' || typeof f.type !== 'string') {
+    errors.push(`field ${path}: type is required (${ACCEPTED_TYPES.join(', ')})`);
+    return f;
+  }
+  const alias = TYPE_ALIASES[f.type];
+  if (!alias && !FIELD_TYPES.includes(f.type)) {
+    errors.push(`field ${path}: unknown type "${f.type}"; use one of ${ACCEPTED_TYPES.join(', ')}`);
+    return f;
+  }
+  const out = { ...f, ...alias };
+  if (typeof f.items === 'string') out.items = (TYPE_ALIASES[f.items] || { type: f.items }).type;
+  else if (f.items && typeof f.items === 'object') out.items = spec(f.items, `${path}.items`, errors);
+  if (f.properties && typeof f.properties === 'object') {
+    out.properties = Object.fromEntries(Object.entries(f.properties).map(([k, v]) => [k, spec(v, `${path}.${k}`, errors)]));
+  }
+  return out;
+}
+
+export function normalizeFields(fields) {
+  const errors = [];
+  const out = Object.fromEntries(Object.entries(fields).map(([n, f]) => [n, spec(f, n, errors)]));
+  return errors.length ? { ok: false, error: errors.join('; ') } : { ok: true, fields: out };
+}
+
+function mediaLimits(files) {
+  const total = files.reduce((n, f) => n + f.pages, 0);
+  if (total > MAX_MEDIA) {
+    const imgs = files.filter((f) => f.mime !== 'application/pdf').length;
+    return fail(`too much media: at most ${MAX_MEDIA} images and PDF pages in total per call, got ${imgs} images + ${total - imgs} PDF pages = ${total}. Split the input: call extract once per batch of at most ${MAX_MEDIA} pages and merge the fields.`);
+  }
+  const big = files.find((f) => f.bytes > 4 * MIB);
+  if (big) return fail(`file too large: ${big.bytes} bytes, at most 4 MiB each. Downscale it or split the PDF.`);
+  const sum = files.reduce((n, f) => n + f.bytes, 0);
+  if (sum > 8 * MIB) return fail(`media too large: ${sum} bytes, at most 8 MiB combined. Split the input across several calls.`);
+  return null;
 }
 
 export function capLists(fields) {
@@ -59,11 +103,11 @@ export default {
       fields: {
         type: 'object',
         description: 'Map of field name to a Clairic field spec, e.g. {"total": {"type": "number", "instructions": "Invoice total"}}.',
-        additionalProperties: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] },
+        additionalProperties: { type: 'object', properties: { type: { type: 'string', enum: ACCEPTED_TYPES } }, required: ['type'] },
       },
       text: { type: 'string', description: 'Text to read.' },
       path: { type: 'string', description: 'Text file to read.' },
-      images: { type: 'array', items: { type: 'string' }, maxItems: 4, description: 'Image paths (png, jpeg, webp).' },
+      images: { type: 'array', items: { type: 'string' }, maxItems: 4, description: 'Image paths (png, jpeg, webp). Images plus PDF pages: at most 4 in total, 4 MiB each, 8 MiB combined.' },
       documents: { type: 'array', items: { type: 'string' }, maxItems: 4, description: 'PDF paths.' },
       reference_date: { type: 'string', description: 'ISO date that relative dates resolve against.' },
     },
@@ -72,13 +116,19 @@ export default {
   async handler(args, ctx = {}) {
     const feature = ctx.feature || 'extract';
     if (!args.fields || typeof args.fields !== 'object' || !Object.keys(args.fields).length) return fail('fields is empty');
+    const norm = normalizeFields(args.fields);
+    if (!norm.ok) return fail(`extract: ${norm.error}`);
     const images = [];
     const documents = [];
+    const files = [];
     for (const p of [...(args.images || []), ...(args.documents || [])]) {
       const d = dataUrl(p);
       if (!d.ok) return d;
+      files.push(d);
       (d.mime === 'application/pdf' ? documents : images).push(d.url);
     }
+    const tooMuch = mediaLimits(files);
+    if (tooMuch) return fail(`extract: ${tooMuch.error}`);
     let state;
     if (args.text || args.path) {
       const src = readSource(args);
@@ -86,7 +136,7 @@ export default {
       state = src.text;
     } else if (!images.length && !documents.length) return fail('give text, path, images or documents');
 
-    const capped = capLists(args.fields);
+    const capped = capLists(norm.fields);
     const { fields, batched } = batchFields(capped);
     const call = (model) => run({ state, fields, images, documents, reference_date: args.reference_date, feature, model, timeoutMs: 30000 });
     let usd = 0;
