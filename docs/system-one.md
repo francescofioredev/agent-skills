@@ -49,26 +49,29 @@ Without Cloudflare credentials, `extract`, `judge` on images, `compare_screens` 
 
 On each `UserPromptSubmit`, the router asks Jev which skill or MCP server fits the prompt. In live mode it only adds a one-line `<skill_relevance>` hint as `additionalContext`. It never loads or invokes anything for Claude.
 
-It works in two passes, ported from the TypeSafe `skill_suggestion` cookbook:
+It works in passes, ported from the TypeSafe `skill_suggestion` cookbook and extended with a category pass:
 
 - **Skip.** Some prompts are skipped with no provider call: empty prompts, slash commands, machine payloads, and prompts under 4 words.
-- **Pass 1.** One Choice over the whole roster in shuffled order, plus Noul gates.
+- **Category and gates.** One Choice over 9 work categories plus `general_conversation`, with the Noul gates.
   - The `action` gate is the mean of three Nouls: acts on the user's system, follows a documented procedure, and prose does not suffice.
   - The `named` gate is one Noul: does the prompt name a specific tool or method.
-  - Pass 2 runs only if `action` is at least 0.3 or `named` is at least 0.5.
+  - The next passes run only if `action` is at least 0.3 or `named` is at least 0.5.
+  - When the top category reaches 0.7 and is not `general_conversation`, the pool narrows to that category's entries plus uncategorized ones. Otherwise the pool is the whole roster.
+- **Pass 1.** One Choice over the pool in shuffled order. It is skipped when the pool has 3 entries or fewer. A roster with no categories falls back to the cookbook pass 1, with the gates and no category call.
 - **Pass 2.** A Choice over the top 3 plus a reject-all `none_of_these`, with one `fits` Noul per candidate. The winner is picked only if its `fits` is at least 0.5. Other candidates at or above 0.5 follow it, up to 3.
+- **Server first.** If the top pick is a skill that wraps an MCP server among the 3 candidates, the server moves to the front. A skill wraps a server when it shares the server's plugin namespace, names its `mcp__<server>__` tools, or names one of its tools. A plain mention of the product name does not count.
 
 Each line of `shadow/router.jsonl` carries `would` with these fields:
 
 - `action`: `inject` or `none`. A skipped prompt carries `skip` instead of picks.
 - `picks`: the chosen roster names, best first. MCP servers appear as `mcp:<server>`.
-- `probs`: the `action` and `named` gates, the pass-1 `top` 3, the pass-2 `fits` per candidate, and `none`.
+- `probs`: the `action` and `named` gates, the top 2 `category` answers and the `pool` size, the pass-1 `top` 3, the pass-2 `fits` per candidate, and `none`. `before_server` holds the picks before a server reorder, when one happened.
 - `unsettled`: true when the best `fits` is between 0.5 and 0.7.
 - `hint`: the line live mode would inject.
 
 `applied` is set only in live mode.
 
-**Roster.** The roster is keyed by cwd and cached in `<data>/roster.json`. It holds skills (project, user, synced and enabled plugins) and one entry per MCP server (from `.claude.json`, `.mcp.json` and plugins). Servers are described by tool names seen in recent transcripts. The build reads only frontmatter, config and tool names, never skill bodies or secrets. When an entry is older than 24 h or missing, the hook rebuilds it in a detached child, never inline. To rebuild by hand, run `node plugins/system-one/scripts/build-roster.mjs --cwd <dir>`, which takes a repeatable `--cwd` and an optional `--out`.
+**Roster.** The roster is keyed by cwd and cached in `<data>/roster.json`. It holds skills (project, user, synced and enabled plugins) and one entry per MCP server (from `.claude.json`, `.mcp.json` and plugins). Servers are described by tool names seen in recent transcripts. Each entry carries its `categories`, asked of Jev once per entry at build time and cached by name and description in `<data>/roster-categories.json`; the router mode `off` skips it. The build reads only frontmatter, config and tool names, never skill bodies or secrets. When an entry is older than 24 h or missing, the hook rebuilds it in a detached child, never inline. To rebuild by hand, run `node plugins/system-one/scripts/build-roster.mjs --cwd <dir>`, which takes a repeatable `--cwd` and an optional `--out`.
 
 **Score.** Measured on the private router dataset (1518 prompts, 106 with a gold skill or server in the roster) with `eval/score-router.mjs`:
 
