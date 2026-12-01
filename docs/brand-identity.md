@@ -97,7 +97,7 @@ From the root of your project, for this project only:
 npx skills add francescofioredev/agent-skills --skill brand-identity
 ```
 
-The skill lands in `.claude/skills/brand-identity/` (plus `.agents/skills/` and a `skills-lock.json` that the CLI keeps). Commit those if your team should get it too.
+The skill lands in `.claude/skills/brand-identity/`. The CLI also writes a `skills-lock.json` that records the source, and may write a copy under `.agents/skills/`. Commit them if your team should get the skill too. The CLI ends with "Review skills before use; they run with full agent permissions": the skill runs local scripts, so read `SKILL.md` and `scripts/` if that matters to you.
 
 For every project on your machine, add `-g`; the skill then lands in `~/.claude/skills/brand-identity/`:
 
@@ -105,7 +105,7 @@ For every project on your machine, add `-g`; the skill then lands in `~/.claude/
 npx skills add francescofioredev/agent-skills --skill brand-identity -g
 ```
 
-The CLI asks which agents to install for. To skip the questions, add `-a claude-code -y`. Check it worked with `npx skills ls` (add `-g` for a global install).
+The CLI asks which agents to install for. To skip the questions, add `-a claude-code -y`. Check it worked with `npx skills ls` (add `-g` for a global install): it lists `brand-identity` under "Project Skills" (or "Global Skills").
 
 Start a new Claude Code session after installing. A skill added mid-session may not load.
 
@@ -153,7 +153,7 @@ Each brand's settings live in its `brand.json`: colours, fonts, logo files, samp
 
 ## Worked example
 
-This runs the local toolkit end to end on the bundled example brand. It needs Node, and Chrome for the PNGs and ImageMagick 7 for the proof sheet; no account or paid service. It assumes the project install, run from your project root:
+This runs the local toolkit end to end on the bundled example brand. It needs Node, and Chrome for the PNGs and ImageMagick 7 for the proof sheet; no account or paid service. It assumes the project install. Run every step from your project root, in the same shell, after setting:
 
 ```bash
 S=.claude/skills/brand-identity
@@ -262,14 +262,14 @@ Expect several sessions and many rounds of feedback; the review gates must pass 
 
 ## Update and uninstall
 
-Skills CLI install:
+Skills CLI install, from the project root (add `-g` for a global install):
 
 ```bash
-npx skills update brand-identity          # add -g for a global install
-npx skills remove brand-identity -y       # add -g for a global install
+npx skills update brand-identity
+npx skills remove brand-identity -y
 ```
 
-`remove` leaves `skills-lock.json` in place; delete it if no other skill uses it.
+`update` pulls the latest version from GitHub; it may also print "Failed to check for deleted skills", which is harmless. `remove` deletes the skill folder but leaves its entry in `skills-lock.json`; delete the file, or that entry, yourself. It also says it is targeting dozens of agents: it checks every agent folder it knows and removes only what exists.
 
 Plugin install:
 
