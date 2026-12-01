@@ -2,30 +2,9 @@
 
 A Claude Code plugin that puts small typed models next to Claude: Jev (TypeSafe) and the Cloudflare Workers AI models Clairic and Clef. It ships MCP tools Claude can call, and hooks that route prompts, trim tool output, check stops and help compaction. Every hook is off until you switch it on; in shadow it computes what it would do, logs it, and changes nothing.
 
-## Install
+This page is the reference: how each part decides, what it was scored on, and how to measure it yourself. To install, get credentials, set options, see costs, switch hooks or uninstall, read the [plugin README](../plugins/system-one/README.md). Measured effect on real sessions is in [IMPACT.md](../plugins/system-one/IMPACT.md).
 
-```
-/plugin marketplace add francescofioredev/agent-skills
-/plugin install system-one@francesco-skills
-```
-
-It needs Node 22 and nothing else; there is no `npm install`.
-
-Claude Code asks for the plugin options at install; change them later with `/plugin` or `claude plugin configure system-one@francesco-skills`. Every option can be left empty.
-
-| Option | What it sets | Env fallback |
-|---|---|---|
-| `typesafe_api_key` | Jev key (stored as a secret) | `TYPESAFE_API_KEY` |
-| `cloudflare_account_id`, `cloudflare_api_token` | Clairic and Clef (the token is stored as a secret) | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
-| `router`, `trim`, `screen`, `stop`, `compact` | Each hook's mode; `default` defers to `config.json`, then `off` | `SYSTEM_ONE_<FEATURE>` (wins over the option) |
-| `daily_usd` | Daily spend cap for hook calls, default 1 | `SYSTEM_ONE_DAILY_USD` (wins over the option) |
-| `usage_log` | Where the usage recorder writes | `SYSTEM_ONE_USAGE_LOG` (wins over the option) |
-
-Credentials are read at call time and never logged. An empty option falls back to its env variable; nothing else is read.
-
-A missing credential makes that provider return a clear error (`clef credentials: cloudflare credentials missing: …`); hooks then do nothing and Claude carries on.
-
-Data (logs, spend, saved outputs) goes to the plugin data dir Claude Code gives the plugin, else `SYSTEM_ONE_DATA`, else `~/.local/share/system-one/data`.
+`<data>` below is the plugin data dir Claude Code gives the plugin, else `SYSTEM_ONE_DATA`, else `~/.local/share/system-one/data`.
 
 ## Tools
 
@@ -41,7 +20,7 @@ The MCP server `system-one` exposes seven tools. The skill `system-one-tools` te
 | `compare_screens` | Clef | A reference and a built screenshot: an overall match level plus, per aspect (layout, spacing, type, colour, missing content, extra content), whether they differ. Then per element (named by the caller, or seven generic regions): `present`, `differs`, and `missing`, `different` and `unsure` lists. Two or three calls in parallel, p50 $0.0013 and p95 $0.0017 per compare. |
 | `forecast` | Clairic and code | Rate-limit usage at reset for `five_hour` or `seven_day`, from the [usage recorder](#usage-recorder) log: the Clairic forecast beside the code baseline (burn rate, or last week's curve). |
 
-Without Cloudflare credentials, `extract`, `judge` on images, `compare_screens` and the Clairic half of `forecast` return an error saying `Cloudflare credentials missing`; `forecast` still includes the baseline.
+Without Cloudflare credentials, `extract`, `judge` on images, `compare_screens` and the Clairic half of `forecast` return an error saying `cloudflare credentials missing`; `forecast` still includes the baseline.
 
 `compare_screens` asks presence on the built image alone, because presence read off a pair of images was unreliable; sameness is asked on the pair. Generic regions are first checked on the reference, and those absent there are listed in `not_on_reference`. On 11 synthetic defects (8 erased elements, 3 recolours) over 3 boards, with named elements, it caught 9 outright and put the other 2 in `unsure`; identical pairs gave no flags. With generic regions it caught 4 of 11. The prompts were chosen on these pairs, so the recall is optimistic.
 
@@ -87,7 +66,7 @@ Top-1, top-3 and wrong load are over the 106 covered prompts; needless load is o
 
 <!-- guards -->
 
-Four guards, each with its own switch (`trim`, `screen`, `stop`, `compact`), all in shadow by default. Code decides the skips and builds every output; Jev only answers questions. On any error or timeout a guard prints nothing and exits 0. Thresholds live in `lib/questions/guards.mjs`.
+Four guards, each with its own switch (`trim`, `screen`, `stop`, `compact`), all off by default. Code decides the skips and builds every output; Jev only answers questions. On any error or timeout a guard prints nothing and exits 0. Thresholds live in `lib/questions/guards.mjs`.
 
 **trim** (PostToolUse, Bash and `mcp__*`). It runs on successful output over 8000 chars, and skips images, inputs that name a secret source, and narrowing commands (`head`, `tail`, `grep`, `rg`, `wc` in any pipe segment). `selectLines` picks the lines relevant to the command and to Claude's last message. Live, the output becomes the first 5 lines, the last 10, and each picked range with 2 lines of context, ending with `[full output: <path>, N lines; kept lines a–b, …]`. It passes through when selection is unsettled, finds nothing, or saves under 30%. The would fields are `lines_total`, `lines_kept`, `chars_before`, `chars_after`, `saving` and `p_found`, or `skip`.
 
