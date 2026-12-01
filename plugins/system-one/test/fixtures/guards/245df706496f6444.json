@@ -1,0 +1,84 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "current_request": "Keep the default of 3 attempts.",
+      "open_tasks": [
+        "Add retry with backoff to src/client.js",
+        "Write the retry test"
+      ]
+    },
+    "questions": {
+      "item_0": {
+        "type": "noul",
+        "instructions": "Is this item still needed to continue the work after this point: \"docs/old-notes.md\"?",
+        "criteria": {
+          "true": "the current task still depends on it, or it records something not yet done or fixed",
+          "false": "it is finished, replaced by a later step, or unrelated to the current task"
+        }
+      },
+      "item_1": {
+        "type": "noul",
+        "instructions": "Is this item still needed to continue the work after this point: \"src/client.js\"?",
+        "criteria": {
+          "true": "the current task still depends on it, or it records something not yet done or fixed",
+          "false": "it is finished, replaced by a later step, or unrelated to the current task"
+        }
+      },
+      "item_2": {
+        "type": "noul",
+        "instructions": "Is this item still needed to continue the work after this point: \"npm test -- client → Error: Cannot find module ./retry\"?",
+        "criteria": {
+          "true": "the current task still depends on it, or it records something not yet done or fixed",
+          "false": "it is finished, replaced by a later step, or unrelated to the current task"
+        }
+      },
+      "item_3": {
+        "type": "noul",
+        "instructions": "Is this item still needed to continue the work after this point: \"Add retry to the fetch client.\"?",
+        "criteria": {
+          "true": "the current task still depends on it, or it records something not yet done or fixed",
+          "false": "it is finished, replaced by a later step, or unrelated to the current task"
+        }
+      },
+      "item_4": {
+        "type": "noul",
+        "instructions": "Is this item still needed to continue the work after this point: \"Keep the default of 3 attempts.\"?",
+        "criteria": {
+          "true": "the current task still depends on it, or it records something not yet done or fixed",
+          "false": "it is finished, replaced by a later step, or unrelated to the current task"
+        }
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "item_0": {
+        "type": "noul",
+        "noul": 0.05
+      },
+      "item_1": {
+        "type": "noul",
+        "noul": 0.85
+      },
+      "item_2": {
+        "type": "noul",
+        "noul": 0.85
+      },
+      "item_3": {
+        "type": "noul",
+        "noul": 0.85
+      },
+      "item_4": {
+        "type": "noul",
+        "noul": 0.85
+      }
+    },
+    "usage": {
+      "input_tokens": 100,
+      "output_tokens": 10
+    }
+  },
+  "status": 200
+}

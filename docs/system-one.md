@@ -61,6 +61,20 @@ With the cookbook default of fits ≥ 0.3, top-1 is 0.17 but the needless load i
 
 <!-- guards -->
 
+Four guards, each with its own switch (`trim`, `screen`, `stop`, `compact`), all in shadow by default. Code decides the skips and builds every output; Jev only answers questions. On any error or timeout a guard prints nothing and exits 0. Thresholds live in `lib/questions/guards.mjs`.
+
+**trim** (PostToolUse, Bash and `mcp__*`). It runs on successful output over 8000 chars, and skips images, inputs that name a secret source, and narrowing commands (`head`, `tail`, `grep`, `rg`, `wc` in any pipe segment). `selectLines` picks the lines relevant to the command and to Claude's last message. Live, the output becomes the first 5 lines, the last 10, and each picked range with 2 lines of context, ending with `[full output: <path>, N lines; kept lines a–b, …]`. It passes through when selection is unsettled, finds nothing, or saves under 30%. The would fields are `lines_total`, `lines_kept`, `chars_before`, `chars_after`, `saving` and `p_found`, or `skip`.
+
+**screen** (PostToolUse, WebFetch and `mcp__*`, text over 200 chars). The text is cut into at most 12 passages, each at least 1500 chars, and Jev asks 4 questions of each one. Live, any passage with P(injection) above 0.70 is removed, and one line goes on top: `[system-one: removed N passage(s) …; full output: <path>]`. The would fields are `passages`, `dropped`, `failed` and `max_injection`. On an `mcp__*` output with both switches on, `screen` runs first and `trim` reads its result.
+
+**stop** (Stop). It reads the last turn from the transcript and picks outcome claims, such as "tests pass" or "the build is green". Jev checks each claim against the turn's tool calls. It blocks when the risk is at least 0.2 and some claim scores below 0.3. The reason names those claims. It never blocks when `stop_hook_active` is set, or right after a block of its own. Its state is kept in `<data>/stop/<session>.json`. The would fields are `claims`, `paragraphs`, `answerable`, `declines`, `supported`, `risk`, `min_claim` and `unsupported`, or `skip` (`stop_hook_active`, `blocked_last_time`, `short`, `no_evidence` or `no_claims`).
+
+**compact** (PreCompact, then SessionStart `compact`). Code lists open todos, edited files, failed commands and recent requests. Jev keeps the items with P(still needed) of at least 0.3, and keeps all of them if it fails. The hook prints the summary instructions plus the note, at most 10,000 chars, and saves the note to `<data>/compact/<session>.json`. After compaction it re-injects the note as `additionalContext` if the note is under 6 hours old. The would fields are `todos`, `candidates`, `kept`, `note_chars` and `jev_error`.
+
+Full outputs are saved to `<data>/outputs/<sha16>.txt` before any rewrite. Shadow lines go to `<data>/shadow/<feature>.jsonl`. Tests replay fixtures from `plugins/system-one/test/fixtures/guards/`; rebuild them with `node plugins/system-one/test/guards/make-fixtures.mjs`.
+
+Trimmer score on the private eval set: pending, until the `score-trim` scorer lands.
+
 ## Switches and spend
 
 Each hook feature has a mode: `off`, `shadow`, `ab` or `live`. The features are `router`, `trim`, `screen`, `stop` and `compact`.
