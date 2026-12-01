@@ -9,12 +9,12 @@ import { listTranscripts, projectRoots } from '../lib/transcript.mjs';
 import { dataDir, isMain, loadImpl, round } from '../lib/util.mjs';
 import { attachSpend, bootstrap, mulberry32, pointEstimates, scanSession, sessionStats, summarize, toolSummary } from './metrics.mjs';
 
-const USAGE = `usage: report.mjs --workspace name=cwd[,cwd...] [...] [--from iso] [--to iso] [--roots dir ...]
+const USAGE = `usage: report.mjs --workspace name=cwd[,cwd...] [...] [--from iso] [--to iso] [--projects-root dir ...]
   [--ab feature[,feature]] [--labels file] [--classifier module] [--no-classify] [--concurrency N]
   [--data dir] [--out dir] [--boot N] [--seed N] [--min-tasks N] [--json]`;
 
 export function parseArgs(argv) {
-  const a = { workspace: [], roots: [], from: null, to: null, ab: [], labels: null, classifier: null, classify: true,
+  const a = { workspace: [], 'projects-root': [], from: null, to: null, ab: [], labels: null, classifier: null, classify: true,
     concurrency: 6, data: dataDir(), out: null, boot: 2000, seed: 1, 'min-tasks': MIN_TASKS_PER_ARM, json: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i].replace(/^--/, '');
@@ -24,7 +24,7 @@ export function parseArgs(argv) {
     const v = argv[++i];
     if (v == null) throw new Error(`--${k} needs a value`);
     if (k === 'workspace') a.workspace.push(parseWorkspace(v));
-    else if (k === 'roots') a.roots.push(v);
+    else if (k === 'projects-root') a['projects-root'].push(v);
     else if (k === 'ab') a.ab.push(...v.split(',').map((s) => s.trim()).filter(Boolean));
     else a[k] = v;
   }
@@ -205,7 +205,7 @@ const jsonl = (file, rows) => fs.writeFileSync(file, rows.map((r) => JSON.string
 async function main(argv) {
   const a = parseArgs(argv);
   if (!a.workspace.length) { console.error(USAGE); process.exit(2); }
-  const roots = a.roots.length ? a.roots : projectRoots();
+  const roots = projectRoots(a['projects-root']);
   let n = 0;
   const data = await collect({ workspaces: a.workspace, roots, from: a.from, to: a.to, onSession: () => { if (++n % 200 === 0) console.error(`scanned ${n} sessions`); } });
   console.error(`${data.sessions.length} sessions, ${data.tasks.length} tasks, ${data.tasks.filter((t) => t.next_prompt != null).length} with a next prompt`);
