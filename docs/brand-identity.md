@@ -269,7 +269,7 @@ npx skills update brand-identity
 npx skills remove brand-identity -y
 ```
 
-`update` pulls the latest version from GitHub; it may also print "Failed to check for deleted skills", which is harmless. `remove` deletes the skill folder but leaves its entry in `skills-lock.json`; delete the file, or that entry, yourself. It also says it is targeting dozens of agents: it checks every agent folder it knows and removes only what exists.
+`update` pulls the latest version from GitHub; it may also print "Failed to check for deleted skills", which is harmless. `remove` deletes the skill folder but leaves its entry in `skills-lock.json` and an empty `.claude/skills/`; delete those yourself if nothing else uses them. It also says it is targeting dozens of agents: it checks every agent folder it knows and removes only what exists.
 
 Plugin install:
 
