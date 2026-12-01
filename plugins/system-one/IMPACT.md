@@ -46,7 +46,7 @@ Overall, subagents run 3.44 per task [1.20, 7.35] and cost $8.00 per task [5.36,
 
 ## Browser baseline
 
-Taken before the browser hooks went live: every Chrome session the retention window still held, up to 2026-12-01 16:38:34 UTC. 39 of the 182 sessions scanned called a Chrome tool, across 14 projects, mostly web projects (client sites, a platform monorepo) and a few tooling repos.
+Taken before the browser hooks went live: every Chrome session the retention window still held, up to 2026-12-01 16:38:34 UTC. 39 of the 182 sessions scanned called a Chrome tool, across 14 projects.
 
 | measure | value |
 |---|---|
@@ -56,14 +56,14 @@ Taken before the browser hooks went live: every Chrome session the retention win
 | Images inside `browser_batch` results | 799 of 1,328 |
 | Images per session | median 13, p90 110, max 214 |
 | Image share of peak context | median 1.8%, mean 4.2%, p90 11.6%, max 33.6% |
-| Cost of images in the cache | $16.19 (reads $11.19, writes $4.99) of $3,909.80 session cost |
 | Image share of Chrome-session cost | 0.4% [0.2%, 0.7%] |
-| Highest single session | 9.8% (76 images in a wiki project) |
+| Image cost split | cache reads 69%, cache writes 31% |
+| Highest single session | 9.8% (76 images) |
 | Clicks by coordinate / by `ref` | 579 / 95 |
 | Screenshots with `scale` below 1 | 898 of 1,076 |
 | `find` / `read_page` / `form_input` calls | 99 / 17 / 3 |
 
-Ceiling if each screenshot cost a quarter of today's tokens: $12.14 saved, 0.3% of Chrome-session cost. The 14 sessions with 30 or more images hold $13.40 of the $16.19.
+Ceiling if each screenshot cost a quarter of today's tokens: 75% of the image cost saved, 0.3% of Chrome-session cost. The 14 sessions with 30 or more images hold 83% of the image cost.
 
 Method: an image costs its estimated tokens (long edge cut to 1568 px, then width × height ÷ 750, at most 1,600) at the cache-read rate of every later call in the same thread until the next compaction, plus one cache write at the next call. Streaming duplicates and forked files count once. The interval is a bootstrap over sessions (2,000 draws, seed 1). Costs are list price, so they are estimates; with 39 sessions the per-project rows are single digits and their intervals are wide.
 
