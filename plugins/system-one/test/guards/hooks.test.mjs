@@ -56,6 +56,13 @@ test('screen live drops the injected passage and keeps the WebFetch shape', () =
   assert.ok(readFileSync(saved, 'utf8').includes(INJECTION));
 });
 
+test('screen live still applies on WebFetch when trim is live too', () => {
+  const r = caseRun('webfetch_inject', { env: { SYSTEM_ONE_SCREEN: 'live', SYSTEM_ONE_TRIM: 'live' } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout, 'screen output was dropped');
+  assert.ok(!JSON.parse(r.stdout).hookSpecificOutput.updatedToolOutput.result.includes(INJECTION));
+});
+
 test('screen live keeps the MCP array shape', () => {
   const r = caseRun('mcp_inject', { env: { SYSTEM_ONE_SCREEN: 'live' } });
   assert.equal(r.status, 0, r.stderr);

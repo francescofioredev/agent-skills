@@ -250,15 +250,16 @@ export async function handler(input, ctx, lead = leadFeature(), { select = selec
     else logShadow(feature, line);
   }
 
-  if (!leadLine) return { action: 'none', would: { action: 'none', skip: 'tool' } };
+  const output = { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: out.wrap(text) } };
+  // The lead may have no stage for this tool (trim on WebFetch); the other stage's rewrite still stands.
+  if (!leadLine) {
+    const would = { action: 'none', skip: 'tool' };
+    return changed ? { action: 'replace', would: { ...would, applied_by: stages }, output } : { action: 'none', would };
+  }
   ctx.log({ provider_ms: leadLine.provider_ms, usd: leadLine.usd });
   if (!changed) return { action: 'none', would: leadLine.would, error: leadLine.error ?? undefined };
   // An error here would stop runHook from printing, so a partial failure is kept in `would`.
-  return {
-    action: 'replace',
-    would: { ...leadLine.would, error: leadLine.error ?? undefined },
-    output: { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: out.wrap(text) } },
-  };
+  return { action: 'replace', would: { ...leadLine.would, error: leadLine.error ?? undefined }, output };
 }
 
 function isMain() {
