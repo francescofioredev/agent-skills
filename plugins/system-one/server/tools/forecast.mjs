@@ -36,7 +36,7 @@ function baselineOf(samples, window, now) {
 export default {
   name: 'forecast',
   description:
-    'Forecast Claude rate-limit usage for the five_hour or seven_day window: the Clairic time-series forecast and the code baseline (burn rate, or last week seasonal naive) side by side, with the projected usage at reset and when it hits 100%. Without Cloudflare credentials it still returns the baseline.',
+    'Use instead of estimating by hand when you need to know whether Claude rate limits will run out before the five-hour or seven-day window resets. Returns projected usage at reset and when it hits 100%, from a Clairic forecast and a code baseline side by side; without Cloudflare credentials, the baseline only.',
   inputSchema: {
     type: 'object',
     properties: {

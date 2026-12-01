@@ -8,7 +8,7 @@ const settle = (p) => (p >= NOUL_HIGH ? true : p <= NOUL_LOW ? false : null);
 export default {
   name: 'compare_screens',
   description:
-    'Compare a reference design screenshot with a built page screenshot using Clef. Returns an overall match level, per aspect (layout, spacing, type, colour, missing content, extra content) whether they differ, and per element whether it is present and looks the same, with short missing and different lists. Name the elements to check (e.g. "badge Sample data", "button New demo"); without them a few generic page regions are checked. Two or three Clef calls in parallel. A first pass to point your own look, not a sign-off.',
+    'Use instead of comparing two screenshots by eye when you need to check a built page against its reference design. Returns an overall match level, which aspects differ (layout, spacing, type, colour, missing or extra content) and whether each named element is present and the same. A first pass to aim your own look, not a sign-off.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -18,7 +18,7 @@ export default {
         type: 'array',
         items: { type: 'string' },
         maxItems: MAX_ELEMENTS,
-        description: `Optional. Up to ${MAX_ELEMENTS} reference elements to check, each as role plus visible text. Omit to check generic page regions; pass [] to skip the element pass.`,
+        description: `Optional. Up to ${MAX_ELEMENTS} reference elements to check, each as role plus visible text (e.g. "button New demo"). Omit to check generic page regions; pass [] to skip the element pass.`,
       },
     },
     required: ['reference', 'built'],

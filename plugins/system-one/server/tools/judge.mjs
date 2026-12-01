@@ -9,12 +9,12 @@ const MAX_TEXT_CHARS = 100000;
 export default {
   name: 'judge',
   description:
-    'Answer one typed question about a text or up to 4 images with calibrated probabilities: noul (yes/no), choice (one of options) or score (one of ordered levels). Returns the answer, its probabilities and an unsettled flag; unsettled means decide it yourself, not "no".',
+    'Use instead of reading and deciding yourself, or spawning a subagent, when a text, file or up to 4 images needs a yes/no answer, a pick from options or a score on a scale. Returns the answer with calibrated probabilities and an unsettled flag; unsettled means decide it yourself, not "no".',
   inputSchema: {
     type: 'object',
     properties: {
       question: { type: 'string', description: 'The question, phrased about the text or images.' },
-      kind: { type: 'string', enum: ['noul', 'choice', 'score'], description: 'Answer type (default noul).' },
+      kind: { type: 'string', enum: ['noul', 'choice', 'score'], description: 'noul (yes/no, the default), choice (one of options) or score (one of levels).' },
       true_if: { type: 'string', description: 'noul: what makes the answer true.' },
       false_if: { type: 'string', description: 'noul: what makes the answer false.' },
       options: {

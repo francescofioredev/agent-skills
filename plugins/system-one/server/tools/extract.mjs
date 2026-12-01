@@ -96,19 +96,19 @@ function report(a, extra = {}) {
 export default {
   name: 'extract',
   description:
-    'Pull typed fields (text, number, date, boolean, enum, object, list...) out of text, a PDF or screenshots with Clairic. Each field comes back with value, p_null and confidence; a null value or low confidence means read the source yourself. A list without max_items is capped at 10 items; capped: true means rerun with a higher max_items. Not for multi-step reasoning or arithmetic.',
+    'Use instead of reading a PDF, screenshot or long text yourself when you need specific fields out of it, like totals, dates or line items. Returns each field with value, p_null and confidence (null or low confidence: read it yourself). At most 4 PDF pages plus images per call; field types include text, number, date, boolean, enum, object and list.',
   inputSchema: {
     type: 'object',
     properties: {
       fields: {
         type: 'object',
-        description: 'Map of field name to a Clairic field spec, e.g. {"total": {"type": "number", "instructions": "Invoice total"}}.',
+        description: 'Map of field name to a Clairic field spec, e.g. {"total": {"type": "number", "instructions": "Invoice total"}}. A list without max_items stops at 10 items; capped: true means rerun with a higher max_items.',
         additionalProperties: { type: 'object', properties: { type: { type: 'string', enum: ACCEPTED_TYPES } }, required: ['type'] },
       },
       text: { type: 'string', description: 'Text to read.' },
       path: { type: 'string', description: 'Text file to read.' },
       images: { type: 'array', items: { type: 'string' }, maxItems: 4, description: 'Image paths (png, jpeg, webp). Images plus PDF pages: at most 4 in total, 4 MiB each, 8 MiB combined.' },
-      documents: { type: 'array', items: { type: 'string' }, maxItems: 4, description: 'PDF paths.' },
+      documents: { type: 'array', items: { type: 'string' }, maxItems: 4, description: 'PDF paths. Pages plus images: at most 4 per call; split a longer PDF across calls.' },
       reference_date: { type: 'string', description: 'ISO date that relative dates resolve against.' },
     },
     required: ['fields'],
