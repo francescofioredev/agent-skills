@@ -31,9 +31,9 @@ test('initialize and tools/list', () => {
   assert.deepEqual(r[3].result, {});
 });
 
-test('the shipped server starts with no tools', () => {
+test('the shipped server lists the seven tools', () => {
   const r = rpc([init, { id: 2, method: 'tools/list' }], join(here, '../../server/tools'));
-  assert.deepEqual(r[2].result.tools, []);
+  assert.deepEqual(r[2].result.tools.map((t) => t.name).sort(), ['compare_screens', 'extract', 'find_in', 'forecast', 'judge', 'rerank', 'verify_quote']);
 });
 
 test('tools/call returns JSON text', () => {
