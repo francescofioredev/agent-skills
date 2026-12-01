@@ -60,18 +60,40 @@ Overall, subagents run 3.44 per task [1.20, 7.35] and cost $8.00 per task [5.36,
 
 Each run starts in a fresh directory with `claude -p --restricted --no-session-persistence --permission-mode dontAsk` and claude.ai connectors off, the same model, budget and built-in tools on both arms. The on arm adds `--plugin-dir` and allows the system-one MCP tools. The runner records cost, turns, wall time, tokens, plugin calls and plugin spend per run, and reports per arm with a paired task bootstrap on the on − off difference.
 
-### Pilot
+### Results
 
-3 tasks (one log, one design, one extract) × 2 arms × 1 run, sonnet.
+Run on 2026-12-01: 24 tasks × 2 arms × 3 runs, sonnet, $0.50 budget per run, concurrency 2. The plugin loaded on all 72 on runs. Intervals are 95% bootstrap over tasks (2000 resamples), and each difference is paired by task. Context tokens per run are input plus cache read plus cache write. Spend: $4.96 of Claude usage and $0.0011 of plugin calls.
 
-| arm | runs | success | $/run | turns | wall |
+| type | arm | runs | success | $/run | context tokens | output tokens | wall s |
+|---|---|---|---|---|---|---|---|
+| overall | off | 72 | 72/72 | 0.0348 [0.0246, 0.0461] | 31.7 [20.4, 45.5]k | 763 | 9.4 [6.7, 12.7] |
+| overall | on | 72 | 72/72 | 0.0341 [0.0244, 0.0472] | 43.0 [27.3, 66.8]k | 879 | 10.2 [7.1, 14.7] |
+| log | off | 12 | 12/12 | 0.0730 [0.0587, 0.0958] | 86.3 [64.6, 123.5]k | 2514 | 24.5 [18.5, 34.0] |
+| log | on | 12 | 12/12 | 0.0844 [0.0551, 0.1277] | 127.1 [73.4, 215.1]k | 2917 | 27.1 [17.6, 42.3] |
+| extract | off | 12 | 12/12 | 0.0228 [0.0133, 0.0392] | 15.6 [12.4, 21.5]k | 223 | 4.6 [4.0, 5.4] |
+| extract | on | 12 | 12/12 | 0.0241 [0.0140, 0.0394] | 26.3 [17.7, 38.2]k | 357 | 6.3 [4.1, 8.5] |
+| design | off | 12 | 12/12 | 0.0203 [0.0197, 0.0212] | 14.1 [14.1, 14.1]k | 487 | 6.2 [5.9, 6.5] |
+| design | on | 12 | 12/12 | 0.0208 [0.0203, 0.0216] | 19.5 [19.5, 19.5]k | 479 | 6.2 [5.9, 6.5] |
+| triage | off | 12 | 12/12 | 0.0374 [0.0197, 0.0527] | 20.9 [14.2, 26.3]k | 337 | 6.0 [5.0, 7.4] |
+| triage | on | 12 | 12/12 | 0.0339 [0.0189, 0.0489] | 33.8 [24.0, 41.8]k | 554 | 7.8 [6.7, 8.9] |
+| choice | off | 12 | 12/12 | 0.0386 [0.0154, 0.0763] | 36.7 [15.7, 71.1]k | 537 | 8.2 [6.2, 10.5] |
+| choice | on | 12 | 12/12 | 0.0241 [0.0151, 0.0331] | 27.2 [19.4, 34.9]k | 489 | 6.9 [6.1, 7.9] |
+| large | off | 12 | 12/12 | 0.0164 [0.0118, 0.0215] | 16.8 [13.3, 18.8]k | 482 | 6.7 [5.1, 8.5] |
+| large | on | 12 | 12/12 | 0.0173 [0.0122, 0.0225] | 24.0 [19.3, 26.4]k | 478 | 6.7 [5.3, 8.2] |
+
+| type | $/run on − off | context on − off | wall on − off | plugin calls/run | plugin $/run |
 |---|---|---|---|---|---|
-| off | 3 | 3/3 | 0.036 | 4.7 | 10.6 s |
-| on | 3 | 3/3 | 0.041 | 4.3 | 10.8 s |
+| overall | -0.0007 [-0.0076, 0.0053] | +11.2 [1.8, 23.1]k | +0.8 [-0.2, 2.0] s | 0.08 | 0.00002 |
+| log | +0.0113 [-0.0036, 0.0318] | +40.8 [8.5, 91.7]k | +2.7 [-0.9, 8.3] s | 0 | 0 |
+| extract | +0.0014 [0.0003, 0.0032] | +10.7 [5.4, 16.7]k | +1.8 [0.0, 3.5] s | 0.50 | 0.00010 |
+| design | +0.0005 [0.0003, 0.0007] | +5.4 [5.4, 5.4]k | +0.0 [-0.2, 0.3] s | 0 | 0 |
+| triage | -0.0035 [-0.0101, 0.0030] | +12.8 [7.7, 18.5]k | +1.7 [0.5, 3.7] s | 0 | 0 |
+| choice | -0.0146 [-0.0443, 0.0011] | -9.6 [-41.0, 8.6]k | -1.3 [-3.6, -0.1] s | 0 | 0 |
+| large | +0.0008 [0.0004, 0.0015] | +7.2 [5.8, 8.2]k | +0.0 [-0.3, 0.3] s | 0 | 0 |
 
-The pilot is a cost check, not a result: 3 tasks, and the plugin loaded on every on run but was not called. A first pilot cost $1.48 to $2.34 per run because claude.ai connectors survive `--restricted` and add their full tool schemas, about 450k tokens, to the second API call of every run. The runner now sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`; the plugin's own MCP server still connects.
+On this benchmark the plugin did not help. Both arms solved every run, so success rate cannot tell them apart: these tasks are within reach of sonnet with built-in tools alone. The model called a system-one tool in 3 of 72 on runs, 6 calls in all, every one an extract call on extract tasks, and 5 of the 6 returned an API error (3 used a field type the API rejects, 2 sent more pages than it accepts). It then answered from its built-in tools. Loading the plugin adds 5k to 13k context tokens per run, mostly cached, which costs $0.0005 to $0.0014 more per run on design, large and extract, where nothing else changed. Log tasks took more context on the on arm and cost +$0.0113 per run, an interval that includes zero. Choice tasks ran 1.3 s faster with the plugin loaded although no plugin tool was called there, so the plugin's instructions or hooks did it, not its models; their cost interval includes zero. Overall, cost per run moves by −$0.0007 [−0.0076, 0.0053]: no measurable saving or loss.
 
-Full-run estimate at the pilot's mean ($0.0385 and 10.7 s per run): 144 runs (24 × 2 × 3), about $5.54 and 0.21 h at concurrency 2.
+A 3-task pilot came first. Its first version cost $1.48 to $2.34 per run because claude.ai connectors survive `--restricted` and add their full tool schemas, about 450k tokens, to the second API call of every run. The runner now sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`; the plugin's own MCP server still connects.
 
 ## Rerun
 
@@ -102,4 +124,4 @@ Transcripts are read from the standard Claude Code projects dir; pass `--project
 - **Success is a proxy.** A correction in the next prompt marks failure; silence marks success.
 - **Arms by hash.** Sessions from before the hooks logged their arm fall back to the hook's hash. The report counts each source.
 - **Benchmark cost.** Most of a run's cost is the CLI's own system prompt and tools, the same on both arms; only the difference speaks to the plugin.
-- **Small benchmark.** 24 tasks detect only large differences; three runs per task per arm is the planned minimum.
+- **Small benchmark.** 24 tasks with three runs per arm detect only large differences. Every run succeeded on both arms, so success rate does not discriminate here; harder tasks are needed for that.

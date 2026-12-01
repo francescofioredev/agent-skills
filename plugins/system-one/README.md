@@ -338,7 +338,7 @@ The `eval/` folder has scripts that mine your own Claude Code transcripts into d
 
 ## Impact
 
-How system-one is measured, the baseline taken before v2 went live and the limits of both are in [IMPACT.md](IMPACT.md). Baseline over 40 sessions and 339 tasks: $10.10 per successful task [6.91, 13.78] at list prices, success rate 0.876 [0.834, 0.916]. A/B verdicts come from `eval/impact/report.mjs --ab router,trim`; a 24-task benchmark runs with `eval/impact/bench/bench.mjs`.
+How system-one is measured, the baseline taken before v2 went live and the limits of both are in [IMPACT.md](IMPACT.md). Baseline over 40 sessions and 339 tasks: $10.10 per successful task [6.91, 13.78] at list prices, success rate 0.876 [0.834, 0.916]. A/B verdicts come from `eval/impact/report.mjs --ab router,trim`. On the 24-task benchmark (`eval/impact/bench/bench.mjs`, 144 runs, sonnet) both arms succeeded on 72/72 runs, and cost per run was $0.0348 without the plugin and $0.0341 with it, a difference of −$0.0007 [−0.0076, 0.0053]: no measurable saving. The model rarely called the plugin's tools there; IMPACT.md has the per-type results.
 
 ## Troubleshooting
 
