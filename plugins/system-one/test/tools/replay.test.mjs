@@ -120,6 +120,19 @@ test('extract reports a provider error', async () => {
   assert.equal((await call('extract', I.extract.error)).error, 'extract: clairic 500: synthetic provider error');
 });
 
+test('extract caps a list with no max_items and says when it hit the cap', async () => {
+  const r = await call('extract', I.extractList.uncapped);
+  assert.equal(r.fields.failed.value.length, 10);
+  assert.equal(r.fields.failed.max_items, 10);
+  assert.equal(r.fields.failed.capped, true);
+});
+
+test('extract keeps a caller max_items', async () => {
+  const r = await call('extract', I.extractList.wide);
+  assert.equal(r.fields.failed.value.length, 12);
+  assert.equal(r.fields.failed.capped, undefined);
+});
+
 test('forecast gives the Clairic steps beside the baseline', async () => {
   const r = await call('forecast', I.forecast.ok);
   assert.equal(r.used_percentage, 38);

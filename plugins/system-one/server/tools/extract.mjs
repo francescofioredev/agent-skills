@@ -2,6 +2,8 @@ import { run } from '../../lib/providers/clairic.mjs';
 import { dataUrl, fail, providerError, readSource, round } from './_shared/io.mjs';
 
 const LOW_CONFIDENCE = 0.5;
+// An uncapped list reserves about 30 item slots: ~4.7k schema tokens, against ~1.6k for 10.
+export const LIST_ITEMS = 10;
 const RECORD = 'record';
 const BATCHABLE_TYPES = new Set(['text', 'number', 'boolean', 'enum']);
 const BATCHABLE_KEYS = new Set(['type', 'instructions', 'enum']);
@@ -21,6 +23,12 @@ export function batchFields(fields) {
   };
   for (const n of names) if (!plain.includes(n)) out[n] = fields[n];
   return { fields: out, batched: plain };
+}
+
+export function capLists(fields) {
+  const out = {};
+  for (const [n, f] of Object.entries(fields)) out[n] = f?.type === 'list' && f.max_items == null ? { ...f, max_items: LIST_ITEMS } : f;
+  return out;
 }
 
 function weak(result, answers) {
@@ -44,7 +52,7 @@ function report(a, extra = {}) {
 export default {
   name: 'extract',
   description:
-    'Pull typed fields (text, number, date, boolean, enum, object, list...) out of text, a PDF or screenshots with Clairic. Each field comes back with value, p_null and confidence; a null value or low confidence means read the source yourself. Not for multi-step reasoning or arithmetic.',
+    'Pull typed fields (text, number, date, boolean, enum, object, list...) out of text, a PDF or screenshots with Clairic. Each field comes back with value, p_null and confidence; a null value or low confidence means read the source yourself. A list without max_items is capped at 10 items; capped: true means rerun with a higher max_items. Not for multi-step reasoning or arithmetic.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -78,7 +86,8 @@ export default {
       state = src.text;
     } else if (!images.length && !documents.length) return fail('give text, path, images or documents');
 
-    const { fields, batched } = batchFields(args.fields);
+    const capped = capLists(args.fields);
+    const { fields, batched } = batchFields(capped);
     const call = (model) => run({ state, fields, images, documents, reference_date: args.reference_date, feature, model, timeoutMs: 30000 });
     let usd = 0;
     let r = await call('clairic-flash');
@@ -100,7 +109,11 @@ export default {
       if (name === RECORD && batched.length) {
         const shared = { p_null: round(a?.p_null), confidence: round(a?.confidence) };
         for (const n of batched) out[n] = { value: a?.value?.[n] ?? null, ...shared, batched: true };
-      } else out[name] = report(a);
+      } else {
+        const max = capped[name]?.max_items;
+        out[name] = report(a, max != null ? { max_items: max } : {});
+        if (max != null && Array.isArray(a?.value) && a.value.length >= max) out[name].capped = true;
+      }
     }
     const res = { fields: out, model: r.model, usd: round(usd, 6) };
     if (fallback) res.fallback = fallback;
