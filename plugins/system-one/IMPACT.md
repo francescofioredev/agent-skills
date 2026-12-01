@@ -211,12 +211,34 @@ Each row records success, cost, turns, wall time, tokens, screenshots and their 
 
 Against `off`, the skill cut $0.020 per run [−0.055, +0.003] and the skill with the hook $0.009 [−0.017, −0.004]. Context tokens moved −6.9k and +6.3k, both intervals spanning zero. On `settings` the off run took 5 screenshots and clicked by coordinate 5 times; with the skill it took 1 and clicked by ref. The hook rewrote nothing: every skill-arm screenshot already carried `scale`, and the off arm passed `scale` itself in 4 of its 6.
 
-A full run, 10 tasks × 3 arms × 3 runs on sonnet and haiku, is estimated from these rows at 180 runs, about $12.70 and 1.5 hours. The haiku figure rests on a single probe run.
+From these rows the full run was estimated at 180 runs, about $12.70 and 1.5 hours.
+
+### Full run (2026-12-02)
+
+10 tasks × 3 arms × 3 runs on sonnet and haiku: 180 runs, $0.50 budget per run, $13.50 cap. Spend: $10.45 of Claude usage, $0 of plugin calls, 87 minutes. Every run closed its tab. One haiku `off` run tried to leave its origin and the guard denied it. Intervals are 95% paired bootstrap over the 10 tasks.
+
+| model | arm | success | $/run | turns | context tokens | screenshots | image tokens (est) | ref / coord clicks | wall s |
+|---|---|---|---|---|---|---|---|---|---|
+| sonnet | off | 30/30 | 0.1085 | 13.6 | 144.8k | 1.8 | 1,682 | 1.2 / 1.3 | 28.6 |
+| sonnet | skill | 30/30 | 0.1063 | 14.1 | 152.0k | 0.3 | 190 | 1.8 / 0 | 26.0 |
+| sonnet | skill+hook | 30/30 | 0.1098 | 13.7 | 174.9k | 0.2 | 95 | 1.7 / 0 | 26.2 |
+| haiku | off | 30/30 | 0.0078 | 14.5 | 210.9k | 1.9 | 2,952 | 0.6 / 1.5 | 29.3 |
+| haiku | skill | 29/30 | 0.0078 | 17.0 | 237.6k | 0.6 | 285 | 1.9 / 0.3 | 31.6 |
+| haiku | skill+hook | 29/30 | 0.0079 | 15.9 | 247.7k | 0.9 | 421 | 1.6 / 0.3 | 32.5 |
+
+- The skill cuts image tokens by about 90%: sonnet −1,492 per run [−3,620, −258], haiku −2,667 [−4,438, −1,030]. Clicks by coordinate almost disappear.
+- Cost per run does not move: sonnet −$0.002 [−0.018, +0.008], haiku $0.000 [−0.0006, +0.0006]. Images were a small share of each run, and the `read_page` and `find` calls that replace them cost about as much context. The one task where the skill pays is `settings`, with many toggles: sonnet $0.191 → $0.127 per run, haiku $0.011 → $0.009.
+- `skill+hook` carries about 2k more context tokens per turn than `skill` (sonnet +30.1k per run against `off` [+14.1k, +46.2k]). That is the five core system-one tools loaded with the plugin (`tool_loading`), not the hook.
+- The hook had nothing to rewrite. Every screenshot in both skill arms already passed `scale` below 1, including the haiku runs that never invoked the skill, so the skill's description alone is enough. In `off`, sonnet passed `scale` itself in 44 of 53 screenshots, haiku in 7 of 56.
+- Sonnet invoked the skill in 60 of 60 runs, haiku in 36 of 60. The two failures are haiku, one per skill arm (`modal`: wrong answer; `settings`: not saved); success −0.033 [−0.1, 0].
+
+The skill is worth keeping for pages with many controls and costs nothing measurable elsewhere. The `browse` hook adds nothing on top of it.
 
 ```bash
 node plugins/system-one/eval/browser/bench.mjs --list
 node plugins/system-one/eval/browser/bench.mjs --tasks pilot --arms off,skill,skill+hook --model sonnet --max-total-usd 1.5 --out <dir>/pilot --work <tmp>
 node plugins/system-one/eval/browser/bench.mjs --estimate --rows <dir>/pilot/runs.jsonl --models sonnet,haiku --runs 3
+node plugins/system-one/eval/browser/bench.mjs --models sonnet,haiku --runs 3 --max-total-usd 13.5 --out <dir>/full --work <tmp>
 ```
 
 It drives the Chrome connected to Claude in Chrome; run it while nothing else uses that browser.
