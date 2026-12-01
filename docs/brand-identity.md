@@ -122,7 +122,7 @@ The same works from a shell with `claude plugin marketplace add francescofiorede
 
 ### Claude app and Cowork
 
-1. **Add the marketplace.** In the app: Customize, Plugins, Add, Add marketplace, paste `francescofioredev/agent-skills`. The repo is public, so no GitHub access is needed. Install `brand-studio`.
+1. **Add the marketplace.** In the app: Customize, Plugins, Add, Add marketplace, paste `francescofioredev/agent-skills`. Install `brand-studio`.
 2. **If the marketplace cannot be added, or the skill does not load,** upload a package instead. There is a [reported bug](https://github.com/anthropics/claude-code/issues/39400) where marketplace plugins show up in Cowork without their skill files, while the same plugin uploaded as a file works. Build it from a clone of the repo:
 
    ```bash
@@ -149,7 +149,7 @@ There is no config file. Three environment variables change behaviour:
 
 Set them in the shell you start the agent from, e.g. `export CHROME=/opt/chrome/chrome`.
 
-Each brand's settings live in its `brand.json`: colours, fonts, logo files, sample copy. The format is in `assets/brand.example.json` inside the skill folder.
+Each brand's settings live in its `brand.json`: colours, fonts, logo files, sample copy. The format is in `assets/brand.example.json` inside the skill folder (`.claude/skills/brand-identity/assets/` for a project install).
 
 ## Worked example
 
@@ -190,7 +190,7 @@ For a `-g` install use `S=~/.claude/skills/brand-identity`. For the plugin, find
    #146173  #f7f2ea   6.31:1 pass    pass        FAIL    76.6
    ```
 
-   A pair that fails AA text makes it exit 1, e.g. `'#78b6c7' '#f7f2ea'` at 2.02:1.
+   WCAG is the contrast ratio the accessibility rules use and the one the check enforces. APCA Lc is a newer perceptual score, shown for information only (`references/color.md`). A pair that fails AA text makes it exit 1, e.g. `'#78b6c7' '#f7f2ea'` at 2.02:1.
 
 4. **Build the design tokens:**
 
@@ -198,7 +198,7 @@ For a `-g` install use `S=~/.claude/skills/brand-identity`. For the plugin, find
    node $S/scripts/tokens-build.mjs brand/brand.json brand/tokens
    ```
 
-   It prints four contrast checks, all `pass`, and writes `brand/tokens/brand.tokens.json` (DTCG) and `brand/tokens/tokens.css`.
+   It prints four contrast checks, all `pass`, and writes `brand/tokens/brand.tokens.json` (DTCG, the W3C design tokens format) and `brand/tokens/tokens.css`.
 
 5. **Render mockups** from the same file:
 
@@ -207,7 +207,7 @@ For a `-g` install use `S=~/.claude/skills/brand-identity`. For the plugin, find
    node $S/scripts/mockups.mjs brand/brand.json brand/mockups --only business-card,favicon,web-mobile --png
    ```
 
-   `--list` names the 20 mockups. The second command writes `brand/mockups/mockups.html` and, with Chrome, `mockups.png`. Without Chrome you get the HTML only.
+   `--list` names the 20 mockups. The second command writes `brand/mockups/mockups.html` and, with Chrome, `mockups.png`. Without Chrome you get the HTML only. The example lists logo files that a fresh copy does not have, so the mockups set the name in the display font and show its initial where a mark goes.
 
 6. **Proof a mark at small sizes** (needs ImageMagick 7). Any SVG works; this one is a placeholder:
 
@@ -218,7 +218,7 @@ For a `-g` install use `S=~/.claude/skills/brand-identity`. For the plugin, find
    bash $S/scripts/logo-sheet.sh brand/logo-sheet.png brand/mark.svg
    ```
 
-   `brand/logo-sheet.png` shows the mark at 128, 64, 32 and 16 px, on light and dark, in one colour and blurred.
+   `brand/logo-sheet.png` shows the mark at 128, 64, 32 and 16 px plus a 6x zoom of the 16 px, on dark at 128 and 32 px, in one colour black and white, and blurred.
 
 The same steps through the agent: start a new session and type
 

@@ -34,8 +34,10 @@ function makeLogo(brand) {
     const asset = (LOGO_CHAIN[kind] || [kind, 'lockup', 'mark']).map((k) => brand._logos[k]).find(Boolean);
     const [maxW, maxH] = Array.isArray(size) ? size : [Infinity, size];
     if (!asset) {
-      const fs = Math.round(Math.min(maxH * 0.7, maxW / Math.max(1, String(brand.name || '').length) * 1.6));
-      return `<span style="font-family:var(--display);font-size:${fs}px;line-height:1;color:${color};${extra}">${esc(brand.name)}</span>`;
+      // Without a mark file, a mark slot gets the initial: the full name overflows square tiles.
+      const text = kind === 'mark' ? [...String(brand.name || '')][0] || '' : String(brand.name || '');
+      const fs = Math.round(Math.min(kind === 'mark' ? maxH : maxH * 0.7, maxW / Math.max(1, text.length) * 1.6));
+      return `<span style="font-family:var(--display);font-size:${fs}px;line-height:1;color:${color};${extra}">${esc(text)}</span>`;
     }
     const h = Math.round(Math.min(maxH, maxW / asset.ratio));
     const w = Math.round(h * asset.ratio);
