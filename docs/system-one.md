@@ -49,15 +49,14 @@ Without Cloudflare credentials, `extract`, `judge` on images, `compare_screens` 
 
 On each `UserPromptSubmit`, the router asks Jev which skill or MCP server fits the prompt. In live mode it only adds a one-line `<skill_relevance>` hint as `additionalContext`. It never loads or invokes anything for Claude.
 
-It works in passes, ported from the TypeSafe `skill_suggestion` cookbook and extended with a category pass:
+It works in passes, ported from the TypeSafe `skill_suggestion` cookbook, with a logged category question:
 
 - **Skip.** Some prompts are skipped with no provider call: empty prompts, slash commands, machine payloads, and prompts under 4 words.
-- **Category and gates.** One Choice over 9 work categories plus `general_conversation`, with the Noul gates.
+- **Gates and category.** The Noul gates, plus one Choice over 9 work categories and `general_conversation` when the roster is categorized. The category is logged only; it does not narrow the roster.
   - The `action` gate is the mean of three Nouls: acts on the user's system, follows a documented procedure, and prose does not suffice.
   - The `named` gate is one Noul: does the prompt name a specific tool or method.
   - The next passes run only if `action` is at least 0.3 or `named` is at least 0.5.
-  - When the top category reaches 0.7 and is not `general_conversation`, the pool narrows to that category's entries plus uncategorized ones. Otherwise the pool is the whole roster.
-- **Pass 1.** One Choice over the pool in shuffled order. It is skipped when the pool has 3 entries or fewer. A roster with no categories falls back to the cookbook pass 1, with the gates and no category call.
+- **Pass 1.** One Choice over the whole roster in shuffled order, asked in the same call as the gates and the category.
 - **Pass 2.** A Choice over the top 3 plus a reject-all `none_of_these`, with one `fits` Noul per candidate. The winner is picked only if its `fits` is at least 0.5. Other candidates at or above 0.5 follow it, up to 3.
 - **Server first.** If the top pick is a skill that wraps an MCP server among the 3 candidates, the server moves to the front. A skill wraps a server when it shares the server's plugin namespace, names its `mcp__<server>__` tools, or names one of its tools. A plain mention of the product name does not count.
 
@@ -65,7 +64,7 @@ Each line of `shadow/router.jsonl` carries `would` with these fields:
 
 - `action`: `inject` or `none`. A skipped prompt carries `skip` instead of picks.
 - `picks`: the chosen roster names, best first. MCP servers appear as `mcp:<server>`.
-- `probs`: the `action` and `named` gates, the top 2 `category` answers and the `pool` size, the pass-1 `top` 3, the pass-2 `fits` per candidate, and `none`. `before_server` holds the picks before a server reorder, when one happened.
+- `probs`: the `action` and `named` gates, the top 2 `category` answers, the pass-1 `top` 3, the pass-2 `fits` per candidate, and `none`. `before_server` holds the picks before a server reorder, when one happened.
 - `unsettled`: true when the best `fits` is between 0.5 and 0.7.
 - `hint`: the line live mode would inject.
 
@@ -78,11 +77,11 @@ Each line of `shadow/router.jsonl` carries `would` with these fields:
 | fits ≥ 0.5 | top-1 | top-3 | wrong load | needless load | p50 / p95 | cost |
 |---|---|---|---|---|---|---|
 | cookbook passes | 0.16 | 0.21 | 0.84 | 0.28 | 351 / 397 ms | $0.023 per 100 prompts |
-| + category pass | 0.13 | 0.18 | 0.87 | 0.26 | 535 / 649 ms | $0.022 per 100 prompts |
 | + server first | 0.19 | 0.21 | 0.81 | 0.28 | 351 / 397 ms | $0.023 per 100 prompts |
-| both (shipped) | 0.16 | 0.18 | 0.84 | 0.26 | 535 / 649 ms | $0.022 per 100 prompts |
+| + category narrowing (not shipped) | 0.16 | 0.18 | 0.84 | 0.26 | 535 / 649 ms | $0.022 per 100 prompts |
+| shipped, 400-prompt sample | 0.20 | 0.22 | 0.80 | 0.32 | 370 / 472 ms | $0.024 per 100 prompts |
 
-Top-1, top-3 and wrong load are over the 106 covered prompts; needless load is over the other 1412. Server first reorders 54 prompts and adds no call. The category pass narrows the pool on 42 of the covered prompts, and 27 of those lose the gold entry, so it costs recall for a small needless-load drop. With the cookbook default of fits ≥ 0.3, top-1 is 0.17 but the needless load is 0.48. The 0.5 threshold was chosen on this same set, so it is likely overfit. Keep the router in shadow.
+Top-1, top-3 and wrong load are over the 106 covered prompts; needless load is over the others. The first three rows cover all 1518 prompts. The shipped row is a live run on 400 of them: all 106 covered prompts and 294 others. On those same 400 prompts, server first without the category question scores 0.19 / 0.21 / 0.81 / 0.30, so asking the category in pass 1 moves the picks little. Server first reorders 54 prompts and adds no call. Narrowing the roster to the top category lost the gold entry on 27 of the 42 covered prompts it narrowed, so the category is logged only. With the cookbook default of fits ≥ 0.3, top-1 is 0.17 but the needless load is 0.48. The 0.5 threshold was chosen on this same set, so it is likely overfit. Keep the router in shadow.
 
 ## Guards
 
