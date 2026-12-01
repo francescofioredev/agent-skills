@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { ask } from '../providers/jev.mjs';
 
-// Thresholds from the skill_suggestion cookbook.
+// Cookbook thresholds, except FITS raised to 0.5 on the router eval (needless loads 0.48 to 0.28).
 export const SHORTLIST = 3;
 export const ACTION_THRESHOLD = 0.3;
 export const NAMED_THRESHOLD = 0.5;
-export const FITS_THRESHOLD = 0.3;
+export const FITS_THRESHOLD = 0.5;
 export const SETTLED = 0.7;
 export const MAX_OPTIONS = 255;
 export const PROMPT_CHARS = 4000;
