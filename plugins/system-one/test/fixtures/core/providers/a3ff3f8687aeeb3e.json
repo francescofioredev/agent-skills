@@ -1,0 +1,84 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "command": "npm test",
+      "output": "> app@1.0.0 test\n> node --test\nok 1 - parses config\nnot ok 2 - writes the cache\n  error: ENOENT: no such file or directory, open .cache/index.json\n# tests 2\n# pass 1\n# fail 1"
+    },
+    "questions": {
+      "failed": {
+        "type": "noul",
+        "instructions": "The command failed.",
+        "criteria": {
+          "true": "At least one test or step failed.",
+          "false": "Everything passed."
+        }
+      },
+      "cause": {
+        "type": "choice",
+        "instructions": "What kind of failure is this?",
+        "criteria": {
+          "missing_file": "A file or directory the code expected does not exist.",
+          "assertion": "A test assertion compared two values and they differed.",
+          "syntax": "The code did not parse or compile.",
+          "none": "Nothing failed."
+        }
+      },
+      "severity": {
+        "type": "score",
+        "instructions": "How much of the output does a reader need to fix the failure?",
+        "criteria": [
+          "Almost none of it.",
+          "A few lines.",
+          "About half.",
+          "Most of it.",
+          "All of it."
+        ]
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "failed": {
+        "type": "noul",
+        "noul": 0.98
+      },
+      "cause": {
+        "type": "choice",
+        "choice": "missing_file",
+        "confidence": 1,
+        "probabilities": {
+          "missing_file": 1,
+          "assertion": 0,
+          "syntax": 0,
+          "none": 0
+        }
+      },
+      "severity": {
+        "type": "score",
+        "score": 1.29,
+        "confidence": 0.71,
+        "legend": {
+          "0": "Almost none of it.",
+          "1": "A few lines.",
+          "2": "About half.",
+          "3": "Most of it.",
+          "4": "All of it."
+        },
+        "probabilities": {
+          "0": 0.03,
+          "1": 0.79,
+          "2": 0.08,
+          "3": 0.06,
+          "4": 0.04
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 551,
+      "output_tokens": 79
+    }
+  },
+  "status": 200
+}

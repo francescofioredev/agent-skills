@@ -1,0 +1,31 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clef-flash",
+    "state": {
+      "prompt": "bad request"
+    },
+    "questions": {
+      "coding": {
+        "type": "noul",
+        "instructions": "The prompt asks for a code change.",
+        "criteria": {
+          "true": "It asks to change code.",
+          "false": "It asks for something else."
+        }
+      }
+    }
+  },
+  "response": {
+    "result": null,
+    "success": false,
+    "errors": [
+      {
+        "code": 5006,
+        "message": "Error: required properties at '/' are 'model'"
+      }
+    ],
+    "messages": []
+  },
+  "status": 400
+}

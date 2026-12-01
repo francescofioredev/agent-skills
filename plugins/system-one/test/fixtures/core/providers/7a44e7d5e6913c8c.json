@@ -1,0 +1,38 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clef-flash",
+    "state": {
+      "prompt": "Fix the failing cache test in the app repo."
+    },
+    "questions": {
+      "coding": {
+        "type": "noul",
+        "instructions": "The prompt asks for a code change.",
+        "criteria": {
+          "true": "It asks to change code.",
+          "false": "It asks for something else."
+        }
+      }
+    }
+  },
+  "response": {
+    "result": {
+      "model": "clef-flash",
+      "answers": {
+        "coding": {
+          "type": "noul",
+          "noul": 0.97
+        }
+      },
+      "usage": {
+        "input_tokens": 120,
+        "output_tokens": 4
+      }
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
+  },
+  "status": 200
+}
