@@ -85,7 +85,14 @@ Four guards, each with its own switch (`trim`, `screen`, `stop`, `compact`), all
 
 Full outputs are saved to `<data>/outputs/<sha16>.txt` before any rewrite. Shadow lines go to `<data>/shadow/<feature>.jsonl`. Tests replay fixtures from `plugins/system-one/test/fixtures/guards/`; rebuild them with `node plugins/system-one/test/guards/make-fixtures.mjs`.
 
-Trimmer score on the private eval set: pending, until the `score-trim` scorer lands.
+**Score.** Measured with `eval/score-trim.mjs --limit 100` on the private trimmer dataset: the first 100 rows by id, all Bash, 50 of them with referenced lines.
+
+| | recall | full-recall rows | chars removed | pass-through | p50 / p95 | cost |
+|---|---|---|---|---|---|---|
+| shipped | 1.00 | 1.00 | 0.005 | 0.99 | 183 / 287 ms | $0.029 per 100 calls |
+| found gate ignored | 0.14 | 0.32 | 0.65 | 0.32 | 193 / 294 ms | $0.029 per 100 calls |
+
+The shipped trimmer acted on 1 row in 100. Its skip reasons were `not_found` 60, `narrowing` 31 and `unsettled` 8. With the gate ignored, it would cut 65% of the characters but lose 86% of the lines Claude used next, so the gate is right to hold back. The scorer gives the selector only the command, while the live hook also passes Claude's last message. Keep trim in shadow, and do not move it to `ab` until a richer query scores better.
 
 ## Switches and spend
 
