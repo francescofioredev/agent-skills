@@ -14,7 +14,7 @@ const rng = (seed) => {
 const iso = (ms) => new Date(ms).toISOString();
 
 // A day of service logs: background noise, benign errors, one root cause and the symptoms it causes.
-export function serviceLog({ seed, lines = 16000, cause, symptom, at = 0.62, start = '2026-03-04T06:00:00Z' }) {
+export function serviceLog({ seed, lines = 16000, cause, symptom, at = 0.62, start = '2026-03-04T06:00:00Z', extra = [], lag = 0 }) {
   const g = rng(seed);
   const routes = ['GET /api/orders', 'POST /api/orders', 'GET /api/orders/:id', 'GET /api/customers/:id', 'POST /api/payments', 'GET /healthz', 'GET /api/catalog'];
   const comps = ['http', 'worker', 'scheduler', 'cache', 'db', 'queue'];
@@ -27,7 +27,8 @@ export function serviceLog({ seed, lines = 16000, cause, symptom, at = 0.62, sta
     () => `ERROR [metrics] push to collector failed: timeout after 5s (will retry)`,
     () => `WARN  [cache] miss ratio ${g.int(8, 19)}% over last minute`,
   ];
-  const weights = [40, 25, 15, 8, 4, 4, 4];
+  noise.push(...extra.map((f) => () => f(g)));
+  const weights = [40, 25, 15, 8, 4, 4, 4, ...extra.map(() => 3)];
   const total = weights.reduce((a, b) => a + b, 0);
   const t0 = Date.parse(start);
   const step = (18 * 3600 * 1000) / lines;
@@ -36,7 +37,7 @@ export function serviceLog({ seed, lines = 16000, cause, symptom, at = 0.62, sta
   for (let i = 0; i < lines; i++) {
     const ts = iso(t0 + i * step + g.int(0, Math.floor(step / 2)));
     if (i === causeAt) { out.push(`${ts} ${cause}`); continue; }
-    if (i > causeAt && g.r() < 0.18) { out.push(`${ts} ${symptom(g)}`); continue; }
+    if (i > causeAt + lag && g.r() < 0.18) { out.push(`${ts} ${symptom(g)}`); continue; }
     let x = g.r() * total;
     let k = 0;
     while ((x -= weights[k]) > 0) k++;
@@ -106,11 +107,11 @@ export function snippets({ seed, n = 40, answer }) {
   return files;
 }
 
-export function tickets({ seed, n = 40, plant = {} }) {
+export function tickets({ seed, n = 40, plant = {}, pad = 2 }) {
   const g = rng(seed);
   const asks = ['How do I add a second admin?', 'The export button is greyed out, why?', 'Can I change the invoice address?', 'Where do I find the API key?', 'Is there a mobile app?', 'The dashboard shows yesterday\'s numbers.', 'Please add a Spanish translation.', 'Can I export invoices as PDF?'];
   const rows = [];
-  for (let i = 1; i <= n; i++) rows.push({ id: `T-${String(i).padStart(2, '0')}`, from: `customer-${g.int(100, 999)}`, text: plant[i] ?? g.pick(asks) });
+  for (let i = 1; i <= n; i++) rows.push({ id: `T-${String(i).padStart(pad, '0')}`, from: `customer-${g.int(100, 999)}`, text: plant[i] ?? g.pick(asks) });
   return rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 }
 
@@ -247,3 +248,143 @@ export const RENDERED = {
   'landing-demo.png': { html: () => landing({ buttons: ['Start free'] }) },
   'landing-cards.png': { html: () => landing({ cards: ['Shared calendars', 'Smart reminders'], primary: '#2557d6' }) },
 };
+
+// Hard tier: text sized past Read's 2,000-line window but inside find_in's 16,320 lines and 4 MiB.
+export const flagNoise = [
+  (g) => `INFO  [flags] ${g.pick(['search.fuzzy_match', 'checkout.new_button', 'emails.weekly_digest', 'profile.avatar_crop'])} rollout ${g.pick([10, 25, 50, 100])}% (was ${g.pick([0, 5, 10])}%)`,
+  (g) => `ERROR [payments] capture retry ${g.int(1, 3)}/3 for order ${g.int(100000, 999999)}: card declined (customer)`,
+  (g) => `WARN  [payments] 3ds challenge timed out for order ${g.int(100000, 999999)}`,
+];
+
+export function chats({ seed, n = 2400, plant = {} }) {
+  const g = rng(seed);
+  const topics = [
+    ['Hi, my parcel is late, it said Tuesday.', 'Sorry about that, the carrier shows it out for delivery today.'],
+    ['I logged in from my new phone, is that why you emailed me?', 'Yes, we send a notice for every new device. Nothing else to do.'],
+    ['Can I change the delivery address on my open order?', 'Done, the new address is saved on the order.'],
+    ['I moved, so I updated my saved address. Will old orders change?', 'No, only new orders use the new address.'],
+    ['The app logged me out on my laptop.', 'Sessions end after 30 days. Please sign in again.'],
+    ['Do you ship to Norway?', 'We do, delivery takes 4 to 6 working days.'],
+    ['I signed in from a hotel in Madrid while travelling, all fine, just checking.', 'Thanks for letting us know, that sign-in looks normal.'],
+    ['How do I get an invoice for my order?', 'You can download it under Orders, then Invoice.'],
+    ['My discount code does not apply.', 'That code expired last week, here is a new one.'],
+  ];
+  const rows = [];
+  for (let i = 1; i <= n; i++) {
+    const chat = `C-${String(i).padStart(5, '0')}`;
+    const [a, b] = plant[i] ?? g.pick(topics);
+    rows.push({ chat, from: 'customer', text: a }, { chat, from: 'agent', text: b });
+    for (let k = g.int(0, 3); k > 0; k--) rows.push({ chat, from: g.pick(['customer', 'agent']), text: g.pick(['Thanks!', 'Anything else I can help with?', 'Great, that works.', 'Have a nice day.', 'One moment please.']) });
+  }
+  return rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+}
+
+export function productLines({ seed, n = 6000, plant }) {
+  const g = rng(seed);
+  const names = ['stacking cups', 'wooden puzzle', 'plush rabbit', 'bath boat', 'shape sorter', 'kite', 'marble run', 'chess set', 'paint kit', 'train set'];
+  const blurbs = [
+    'Soft edges, made for little hands.', 'Suitable from 12 months.', 'Non-toxic, child-safe paint.', 'Loved by toddlers and parents alike.',
+    'Toddler-friendly rounded corners.', 'Machine washable at 30 degrees.', 'Comes in a recycled cardboard box.', 'Batteries not included.',
+    'Assembly takes about ten minutes.', 'Made from FSC-certified beech.',
+  ];
+  const rows = [];
+  for (let i = 0; i < n; i++) rows.push({ sku: `TOY-${String(10000 + i * 7 + g.int(0, 6)).padStart(5, '0')}`, name: `${g.pick(['Oak', 'Maple', 'Cotton', 'Bright'])} ${g.pick(names)}`, price: g.int(600, 9000) / 100, description: `${g.pick(blurbs)} ${g.pick(blurbs)}` });
+  rows.splice(Math.floor(n * 0.77), 0, plant);
+  return rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+}
+
+export function notes({ seed, n = 250, plant = {} }) {
+  const g = rng(seed);
+  const subjects = ['retry policy', 'cache warmup', 'log levels', 'feature flags', 'database migrations', 'API pagination', 'error budgets', 'secrets loading', 'deploy freeze', 'cron jobs', 'health checks', 'tracing headers', 'webhook retries', 'TLS certificates', 'partner API keys', 'on-call handover'];
+  const periodic = (s) => g.pick([`The ${s} review happens every ${g.int(2, 12)} weeks.`, `Someone checks ${s} dashboards every ${g.int(1, 30)} days.`, `${s[0].toUpperCase()}${s.slice(1)} settings were last changed ${g.int(2, 40)} days ago.`]);
+  const files = {};
+  for (let i = 1; i <= n; i++) {
+    const s = subjects[(i - 1) % subjects.length];
+    files[`notes/note-${String(i).padStart(3, '0')}.md`] = `# ${s[0].toUpperCase()}${s.slice(1)}\n\nOwned by team ${g.pick(['blue', 'green', 'orange', 'violet'])}. ${periodic(s)} ${g.pick(['Ask in the platform channel before changing it.', 'Defaults are fine for most services.', 'See the runbook for edge cases.'])}\n`;
+  }
+  Object.assign(files, plant);
+  return files;
+}
+
+export function minutes({ seed, meetings = 160, plant = {} }) {
+  const g = rng(seed);
+  const said = ['the backlog grew by', 'support volume fell by', 'the release slipped by', 'the hiring plan adds', 'churn moved by'];
+  const wrap = (text) => text.match(/.{1,70}(\s|$)/g).map((l) => l.trimEnd());
+  const out = ['# Leadership meeting minutes', ''];
+  const t0 = Date.parse('2026-01-05T00:00:00Z');
+  for (let m = 0; m < meetings; m++) {
+    const date = iso(t0 + m * 86400000 * 2).slice(0, 10);
+    out.push(`## Meeting ${date}`, '');
+    for (let p = 0; p < 7; p++) {
+      const para = Array.from({ length: g.int(3, 6) }, () => `${g.pick(['Anna', 'Marco', 'Lea', 'Tom', 'Sara'])} said ${g.pick(said)} ${g.int(2, 40)} ${g.pick(['items', 'percent', 'days', 'people'])} since the last meeting.`).join(' ');
+      out.push(...wrap(para), '');
+    }
+    if (plant[date]) out.push(...plant[date], '');
+  }
+  return out.join('\n');
+}
+
+const shotCss = `body{padding:36px 48px;width:804px}h2{font-size:24px;margin:0 0 6px}.sub{color:#666;font-size:14px;margin-bottom:22px}
+table{border-collapse:collapse;width:100%;font-size:16px}td{padding:9px 4px;border-bottom:1px solid #eee}td:last-child{text-align:right}
+.tot td{font-weight:700;font-size:18px;border-bottom:none}.btn{margin-top:22px;background:#1f7a4d;color:#fff;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:600}`;
+
+export function checkoutHtml(i, shipping = '4.90') {
+  const g = rng(500 + i);
+  const items = Array.from({ length: g.int(1, 3) }, () => [g.pick(['Linen shirt', 'Wool socks', 'Canvas tote', 'Leather belt', 'Rain jacket']), g.int(1200, 8900) / 100]);
+  const sub = items.reduce((s, [, p]) => s + p, 0);
+  return page(`<h2>Checkout</h2><div class="sub">Order ${g.int(40000, 49999)} · ${g.pick(['Anna K.', 'Luca M.', 'Jonas P.', 'Mia R.'])}</div><table>
+${items.map(([n, p]) => `<tr><td>${n}</td><td>€${p.toFixed(2)}</td></tr>`).join('')}
+<tr><td>Shipping</td><td>€${shipping}</td></tr><tr class="tot"><td>Total</td><td>€${(sub + Number(shipping)).toFixed(2)}</td></tr></table><span class="btn">Pay now</span>`, shotCss);
+}
+
+export const REGIONS = [['Dublin', 182000, 1270], ['Frankfurt', 410000, 4900], ['Madrid', 96000, 710], ['Milan', 121000, 1080], ['Oslo', 52000, 1840], ['Paris', 265000, 3020],
+  ['Prague', 64000, 560], ['Stockholm', 88000, 930], ['Vienna', 73000, 640], ['Warsaw', 99000, 1150], ['Zurich', 57000, 690], ['Lisbon', 61000, 820]];
+
+export function regionHtml(i) {
+  const [name, req, err] = REGIONS[i - 1];
+  const card = (k, v) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+  return page(`<header>Edge traffic · ${name} · last 24 h</header><div class="row">${card('Requests', req.toLocaleString('en-US'))}${card('Errors', err.toLocaleString('en-US'))}${card('p95 latency', `${180 + i * 7} ms`)}</div>`,
+  `header{padding:20px 32px;font-size:22px;font-weight:700;border-bottom:1px solid #eee}.row{display:flex;gap:20px;padding:28px 32px}
+.kpi{flex:1;border:1px solid #e5e5e5;border-radius:10px;padding:18px}.k{color:#666;font-size:14px}.v{font-size:32px;font-weight:700;margin:6px 0}`);
+}
+
+export const CASH = [4, 9, 13];
+
+export function receiptHtml(i) {
+  const g = rng(700 + i);
+  const items = Array.from({ length: g.int(2, 5) }, () => [g.pick(['Milk 1L', 'Bread', 'Apples 1kg', 'Coffee beans', 'Pasta', 'Olive oil', 'Eggs x6']), g.int(90, 1290) / 100]);
+  const tot = items.reduce((s, [, p]) => s + p, 0);
+  const pay = CASH.includes(i) ? ['Cash', `€${(Math.ceil(tot / 5) * 5).toFixed(2)}`] : [`Card ****${g.int(1000, 9999)}`, `€${tot.toFixed(2)}`];
+  const extra = i === 11 ? '<tr><td>Cashback</td><td>€20.00</td></tr>' : '';
+  return page(`<h2>Corner Market</h2><div class="sub">Receipt ${g.int(100000, 999999)} · 2026-05-${String(i + 3).padStart(2, '0')} · Cashier: ${g.pick(['Ines', 'Paul', 'Rosa'])}</div><table>
+${items.map(([n, p]) => `<tr><td>${n}</td><td>€${p.toFixed(2)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td>€${tot.toFixed(2)}</td></tr>
+<tr><td>Paid with ${pay[0]}</td><td>${pay[1]}</td></tr>${extra}</table>`, shotCss.replace('width:804px', 'width:420px'));
+}
+
+export function contractHtml() {
+  const g = rng(61);
+  const heads = ['Definitions', 'Services', 'Fees', 'Invoicing', 'Service levels', 'Support', 'Customer data', 'Security', 'Data protection', 'Confidentiality', 'Intellectual property', 'Warranties', 'Liability', 'Term and termination', 'Exit', 'Insurance', 'Audit', 'Subcontracting', 'Notices', 'General'];
+  const plant = {
+    '9.2': "The Supplier shall notify the Customer of any Personal Data Breach without undue delay and in any case within twenty-four (24) hours of becoming aware of it.",
+    '9.6': 'The Supplier shall report security incidents that do not involve Personal Data within seventy-two (72) hours.',
+    '14.1': "The Supplier may terminate this Agreement for convenience on one hundred and eighty (180) days' written notice.",
+    '14.3': "The Customer may terminate this Agreement for convenience on ninety (90) days' written notice to the Supplier.",
+    '14.4': 'Either party may terminate this Agreement with immediate effect if the other party commits a material breach that is not remedied within thirty (30) days.',
+  };
+  const out = ['<h1>Master Services Agreement</h1><p>Between Example Buyer AG (the "Customer") and Example Cloud Ltd (the "Supplier").</p>'];
+  heads.forEach((h, s) => {
+    out.push(`<h2>${s + 1}. ${h}</h2>`);
+    for (let c = 1; c <= 24; c++) {
+      const id = `${s + 1}.${c}`;
+      out.push(`<p><b>${id}</b> ${plant[id] ?? `The ${g.pick(['Supplier', 'Customer'])} ${g.pick(['shall', 'may', 'will'])} ${g.pick(['provide', 'review', 'maintain', 'document', 'agree'])} the ${h.toLowerCase()} ${g.pick(['schedule', 'records', 'procedures', 'reports'])} ${g.pick(['each quarter', 'on request', 'within thirty (30) days', 'at least once a year'])}, subject to clause ${g.int(1, 20)}.${g.int(1, 14)} and the ${g.pick(['Order Form', 'Service Description', 'Data Processing Addendum'])}. ${g.pick(['Any change requires written agreement.', 'Reasonable costs are borne by the requesting party.', 'This does not limit any other right under this Agreement.'])}`}</p>`);
+    }
+  });
+  return page(out.join('\n'), `body{padding:56px 64px;font-size:13px;line-height:1.55}h1{font-size:24px}h2{font-size:16px;margin-top:26px}p{margin:8px 0}`);
+}
+
+const pad2 = (i) => String(i).padStart(2, '0');
+Object.assign(RENDERED,
+  Object.fromEntries(Array.from({ length: 12 }, (_, k) => [`hard/checkout-${pad2(k + 1)}.png`, { html: () => checkoutHtml(k + 1, k + 1 === 8 ? '4.50' : '4.90'), size: '900,600' }])),
+  Object.fromEntries(Array.from({ length: 12 }, (_, k) => [`hard/region-${pad2(k + 1)}.png`, { html: () => regionHtml(k + 1), size: '900,300' }])),
+  Object.fromEntries(Array.from({ length: 15 }, (_, k) => [`hard/receipt-${pad2(k + 1)}.png`, { html: () => receiptHtml(k + 1), size: '520,520' }])),
+  { 'hard/contract.pdf': { html: contractHtml, pdf: true } });
