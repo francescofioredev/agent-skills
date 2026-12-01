@@ -2,11 +2,17 @@
 # Builds brand-studio.plugin (and brand-identity.zip) for upload in Claude desktop / Cowork.
 # Usage: build-plugin.sh <out-dir> [--short-description]
 set -eu
-out=${1:-}; short=0
+out=""; short=0
+for a in "$@"; do
+  case "$a" in
+    --short-description) short=1 ;;
+    -*) echo "unknown option: $a" >&2; exit 2 ;;
+    *) out=$a ;;
+  esac
+done
 [ -n "$out" ] || { echo "usage: build-plugin.sh <out-dir> [--short-description]" >&2; exit 2; }
 mkdir -p "$out"; out=$(cd "$out" && pwd)
 cd "$(dirname "$0")/.."
-[ "${2:-}" = "--short-description" ] && short=1
 command -v zip >/dev/null || { echo "zip is missing: install it (brew install zip / apt install zip)" >&2; exit 2; }
 command -v node >/dev/null || { echo "node 18+ is missing: install it from nodejs.org" >&2; exit 2; }
 
