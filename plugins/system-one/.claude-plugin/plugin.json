@@ -71,6 +71,13 @@
       "type": "string",
       "title": "Usage log path",
       "description": "JSONL file of rate-limit samples that forecast reads. Leave empty for ~/.claude/system-one/usage.jsonl."
+    },
+    "tool_loading": {
+      "type": "string",
+      "title": "Tool loading",
+      "description": "Which tools load up front instead of behind tool search: core (find_in, judge, rerank, extract, verify_quote), always (all seven) or deferred (none).",
+      "options": ["core", "always", "deferred"],
+      "default": "core"
     }
   }
 }

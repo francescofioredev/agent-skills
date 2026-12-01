@@ -1,6 +1,6 @@
 ---
 name: system-one-tools
-description: When to call the system-one MCP tools (find_in, judge, rerank, extract, verify_quote, compare_screens, forecast) instead of a subagent or a full Read, and how to read their answers. Use when a long file or log has one question to answer, when a yes/no, a pick or a ranking is all you need, when typed fields must come out of a PDF or screenshot, when a quote must be checked against its source, when a built page is compared with its design, or when the user asks how much of the rate limit is left.
+description: Use when a long file or log has one question to answer, when a yes/no, a pick or a score is all you need, when many candidates (search hits, files, issues) must be ranked, when fields must come out of a PDF, screenshot or long text, when a quote or claim must be checked against its source, when a built page is compared with its design, or when the user asks how much of the rate limit is left. Says which system-one tool (find_in, judge, rerank, extract, verify_quote, compare_screens, forecast) beats a subagent or a full Read, and how to read its answer.
 ---
 
 # system-one-tools

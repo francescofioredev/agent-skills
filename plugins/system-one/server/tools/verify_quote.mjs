@@ -37,7 +37,7 @@ function exactMatch(lines, quote) {
 export default {
   name: 'verify_quote',
   description:
-    'Check that a quote or claim is backed by a source file or text. An exact match (whitespace and curly quotes normalised) is verified in code; otherwise Jev reads the closest section and says verified, contradicted or unsupported. Unsettled means check it yourself.',
+    'Use instead of re-reading the source yourself when you need to check that a quote or claim is really backed by a file or text. Returns verified, contradicted or unsupported: an exact match is checked in code, otherwise a model reads the closest section. Unsettled means check it yourself.',
   inputSchema: {
     type: 'object',
     properties: {

@@ -46,7 +46,7 @@ async function pool(items, n, fn) {
 export default {
   name: 'rerank',
   description:
-    'Rank candidates (snippets, file names, issues, search hits) by whether each is what the query asks for. A keyword shortlist of 30 in code, then one Jev yes/no per candidate. Returns the top candidates with p_match; unsettled ones need your own look.',
+    'Use instead of reading each one yourself when you have many candidates (search hits, files, issues, snippets) and need the few that match what you are looking for. Returns the top candidates with p_match, after a keyword shortlist of 30 and one yes/no check each; unsettled ones need your own look.',
   inputSchema: {
     type: 'object',
     properties: {

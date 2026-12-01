@@ -7,7 +7,8 @@
         "CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY": "${user_config.typesafe_api_key}",
         "CLAUDE_PLUGIN_OPTION_CLOUDFLARE_ACCOUNT_ID": "${user_config.cloudflare_account_id}",
         "CLAUDE_PLUGIN_OPTION_CLOUDFLARE_API_TOKEN": "${user_config.cloudflare_api_token}",
-        "CLAUDE_PLUGIN_OPTION_USAGE_LOG": "${user_config.usage_log}"
+        "CLAUDE_PLUGIN_OPTION_USAGE_LOG": "${user_config.usage_log}",
+        "CLAUDE_PLUGIN_OPTION_TOOL_LOADING": "${user_config.tool_loading}"
       }
     }
   }

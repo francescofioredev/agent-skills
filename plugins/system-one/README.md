@@ -78,8 +78,11 @@ Claude Code stores the plugin options for you. The three credentials are stored 
 | `router`, `trim`, `screen`, `stop`, `compact` | Each hook's mode: `default`, `off`, `shadow`, `ab` or `live` | `SYSTEM_ONE_ROUTER` and so on (wins over the option) |
 | `daily_usd` | Daily spend cap for hooks, default 1 | `SYSTEM_ONE_DAILY_USD` (wins over the option) |
 | `usage_log` | Where the usage recorder writes | `SYSTEM_ONE_USAGE_LOG` (wins over the option) |
+| `tool_loading` | Which tools load up front instead of behind tool search: `core` (the default: `find_in`, `judge`, `rerank`, `extract`, `verify_quote`), `always` (all seven) or `deferred` (none). An empty or unknown value means `core`. | — |
 
 Credentials are read when a call is made and are never logged.
+
+A tool loaded up front puts its full schema in every request. Measured on Claude Code 2.1.322 with Sonnet, against `deferred`: `core` adds 2,029 input tokens and `always` 2,686. `deferred` itself adds 331 over no plugin. A deferred tool adds only its name until Claude finds it through tool search.
 
 ## Costs
 
@@ -126,7 +129,7 @@ To opt out:
 
 ## Tools
 
-Claude decides when to call a tool. A bundled skill, `system-one-tools`, tells it when each one fits. You can also ask for one by name, and naming it is the reliable way: without the name, Claude may grep or answer by itself instead. An `unsettled` answer or an error always means "Claude checks it itself".
+Claude decides when to call a tool. `find_in`, `judge`, `rerank`, `extract` and `verify_quote` load up front; `compare_screens` and `forecast` wait behind tool search until Claude looks for them. The `tool_loading` [setting](#settings) changes this. A bundled skill, `system-one-tools`, tells Claude when each one fits. You can also ask for one by name, and naming it is the reliable way: without the name, Claude may grep or answer by itself instead. An `unsettled` answer or an error always means "Claude checks it itself".
 
 The answers below show the shape. The numbers in them are made up.
 
