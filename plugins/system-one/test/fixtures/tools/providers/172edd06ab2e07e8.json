@@ -1,0 +1,44 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clef-flash",
+    "state": "A screenshot of a web page.",
+    "questions": {
+      "el0": {
+        "type": "noul",
+        "instructions": "The screenshot shows \"red square\"."
+      },
+      "el1": {
+        "type": "noul",
+        "instructions": "The screenshot shows \"caption\"."
+      }
+    },
+    "images": [
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGOQkzshJ3eCAUIBABnWBBFGh5IEAAAAAElFTkSuQmCC"
+    ]
+  },
+  "response": {
+    "result": {
+      "model": "clef-flash",
+      "answers": {
+        "el0": {
+          "type": "noul",
+          "noul": 0.93
+        },
+        "el1": {
+          "type": "noul",
+          "noul": 0.05
+        }
+      },
+      "usage": {
+        "input_tokens": 90,
+        "output_tokens": 16
+      },
+      "truncated": false
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
+  },
+  "status": 200
+}

@@ -1,0 +1,187 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clef-flash",
+    "state": "Image 1 is the reference design. Image 2 is the built page at the same viewport.",
+    "questions": {
+      "overall": {
+        "type": "score",
+        "instructions": "The first image is the reference design and the second is the built page. How closely does the built page match the reference?",
+        "criteria": [
+          "Not at all: a different page.",
+          "Loosely: the same page, but most sections differ.",
+          "Partly: the structure matches, with several visible differences.",
+          "Closely: only small differences in spacing, type or colour.",
+          "Exactly: no visible difference."
+        ]
+      },
+      "layout": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The second screenshot places the same blocks in the same arrangement and order as the first.",
+        "criteria": {
+          "true": "Yes, they match.",
+          "false": "No, they differ visibly."
+        }
+      },
+      "spacing": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The gaps, padding and margins in the second screenshot match the first.",
+        "criteria": {
+          "true": "Yes, they match.",
+          "false": "No, they differ visibly."
+        }
+      },
+      "type": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The fonts, sizes, weights and line heights in the second screenshot match the first.",
+        "criteria": {
+          "true": "Yes, they match.",
+          "false": "No, they differ visibly."
+        }
+      },
+      "colour": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The colours of backgrounds, text, borders and buttons in the second screenshot match the first.",
+        "criteria": {
+          "true": "Yes, they match.",
+          "false": "No, they differ visibly."
+        }
+      },
+      "missing_content": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The second screenshot lacks text, images or controls that the first one shows.",
+        "criteria": {
+          "true": "Yes, something is missing or added.",
+          "false": "No, the content is the same."
+        }
+      },
+      "extra_content": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The second screenshot shows text, images or controls that the first one does not.",
+        "criteria": {
+          "true": "Yes, something is missing or added.",
+          "false": "No, the content is the same."
+        }
+      },
+      "el0_same": {
+        "type": "noul",
+        "instructions": "The element \"top bar\" looks the same on the built page as on the reference design: same text, colour, size and place."
+      },
+      "el1_same": {
+        "type": "noul",
+        "instructions": "The element \"navigation menu\" looks the same on the built page as on the reference design: same text, colour, size and place."
+      },
+      "el2_same": {
+        "type": "noul",
+        "instructions": "The element \"page title\" looks the same on the built page as on the reference design: same text, colour, size and place."
+      },
+      "el3_same": {
+        "type": "noul",
+        "instructions": "The element \"primary action button\" looks the same on the built page as on the reference design: same text, colour, size and place."
+      },
+      "el4_same": {
+        "type": "noul",
+        "instructions": "The element \"badges and status labels\" looks the same on the built page as on the reference design: same text, colour, size and place."
+      },
+      "el5_same": {
+        "type": "noul",
+        "instructions": "The element \"main table, list or cards\" looks the same on the built page as on the reference design: same text, colour, size and place."
+      },
+      "el6_same": {
+        "type": "noul",
+        "instructions": "The element \"footer\" looks the same on the built page as on the reference design: same text, colour, size and place."
+      }
+    },
+    "images": [
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4ISd3Qk6OAUIBAB8mBBG4glMAAAAAAElFTkSuQmCC",
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGOQkzshJ3eCAUIBABnWBBFGh5IEAAAAAElFTkSuQmCC"
+    ]
+  },
+  "response": {
+    "result": {
+      "model": "clef-flash",
+      "answers": {
+        "overall": {
+          "type": "score",
+          "score": 1,
+          "confidence": 0.7,
+          "legend": {
+            "0": "0",
+            "1": "1",
+            "2": "2",
+            "3": "3",
+            "4": "4"
+          },
+          "probabilities": {
+            "0": 0.075,
+            "1": 0.7,
+            "2": 0.075,
+            "3": 0.075,
+            "4": 0.075
+          }
+        },
+        "layout": {
+          "type": "noul",
+          "noul": 0.9
+        },
+        "spacing": {
+          "type": "noul",
+          "noul": 0.9
+        },
+        "type": {
+          "type": "noul",
+          "noul": 0.9
+        },
+        "colour": {
+          "type": "noul",
+          "noul": 0.08
+        },
+        "missing_content": {
+          "type": "noul",
+          "noul": 0.05
+        },
+        "extra_content": {
+          "type": "noul",
+          "noul": 0.05
+        },
+        "el0_same": {
+          "type": "noul",
+          "noul": 0.9
+        },
+        "el1_same": {
+          "type": "noul",
+          "noul": 0.9
+        },
+        "el2_same": {
+          "type": "noul",
+          "noul": 0.9
+        },
+        "el3_same": {
+          "type": "noul",
+          "noul": 0.9
+        },
+        "el4_same": {
+          "type": "noul",
+          "noul": 0.9
+        },
+        "el5_same": {
+          "type": "noul",
+          "noul": 0.9
+        },
+        "el6_same": {
+          "type": "noul",
+          "noul": 0.9
+        }
+      },
+      "usage": {
+        "input_tokens": 934,
+        "output_tokens": 112
+      },
+      "truncated": false
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
+  },
+  "status": 200
+}

@@ -120,6 +120,19 @@ test('extract reports a provider error', async () => {
   assert.equal((await call('extract', I.extract.error)).error, 'extract: clairic 500: synthetic provider error');
 });
 
+test('extract caps a list with no max_items and says when it hit the cap', async () => {
+  const r = await call('extract', I.extractList.uncapped);
+  assert.equal(r.fields.failed.value.length, 10);
+  assert.equal(r.fields.failed.max_items, 10);
+  assert.equal(r.fields.failed.capped, true);
+});
+
+test('extract keeps a caller max_items', async () => {
+  const r = await call('extract', I.extractList.wide);
+  assert.equal(r.fields.failed.value.length, 12);
+  assert.equal(r.fields.failed.capped, undefined);
+});
+
 test('forecast gives the Clairic steps beside the baseline', async () => {
   const r = await call('forecast', I.forecast.ok);
   assert.equal(r.used_percentage, 38);
@@ -143,6 +156,29 @@ test('compare_screens flags only the colour', async () => {
   assert.deepEqual(r.differ, ['colour']);
   assert.equal(r.aspects.layout.differs, false);
   assert.equal(r.overall.label, 'loosely');
+  assert.deepEqual(r.not_on_reference, ['footer']);
+  assert.equal(r.elements.length, 6);
+  assert.deepEqual([r.missing, r.different, r.calls], [[], [], 3]);
+});
+
+test('compare_screens names missing and different elements', async () => {
+  const r = await call('compare_screens', I.compare.named);
+  assert.deepEqual(r.missing, ['caption']);
+  assert.deepEqual(r.different, ['red square']);
+  assert.deepEqual(r.elements[0], { name: 'red square', present: true, differs: true, p: { present: 0.93, same: 0.1 } });
+  assert.equal(r.not_on_reference, undefined);
+  assert.equal(r.calls, 2);
+});
+
+test('compare_screens skips the element pass on an empty list', async () => {
+  const r = await call('compare_screens', I.compare.none);
+  assert.deepEqual([r.elements, r.calls], [[], 1]);
+});
+
+test('compare_screens rejects bad element lists', async () => {
+  assert.equal((await call('compare_screens', { ...I.compare.ok, elements: 'x' })).error, 'elements must be a list of strings');
+  const many = Array.from({ length: 17 }, (_, i) => `e${i}`);
+  assert.equal((await call('compare_screens', { ...I.compare.ok, elements: many })).error, 'give at most 16 elements');
 });
 
 test('compare_screens reports a provider error', async () => {

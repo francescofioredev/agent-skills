@@ -1,0 +1,50 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clairic-flash",
+    "fields": {
+      "failed": {
+        "type": "list",
+        "items": "text",
+        "instructions": "Names of the failing tests",
+        "max_items": 10
+      }
+    },
+    "state": "FAIL src/a.test.ts\n  x case 1 fails\n  x case 2 fails\n  x case 3 fails\n  x case 4 fails\n  x case 5 fails\n  x case 6 fails\n  x case 7 fails\n  x case 8 fails\n  x case 9 fails\n  x case 10 fails\n  x case 11 fails\n  x case 12 fails\nTests: 12 failed, 40 total"
+  },
+  "response": {
+    "result": {
+      "model": "clairic-flash",
+      "answers": {
+        "failed": {
+          "type": "list",
+          "value": [
+            "case 1 fails",
+            "case 2 fails",
+            "case 3 fails",
+            "case 4 fails",
+            "case 5 fails",
+            "case 6 fails",
+            "case 7 fails",
+            "case 8 fails",
+            "case 9 fails",
+            "case 10 fails"
+          ],
+          "valid": true,
+          "complete": true,
+          "p_null": 0.02,
+          "confidence": 0.93
+        }
+      },
+      "usage": {
+        "input_tokens": 103,
+        "output_tokens": 8
+      },
+      "truncated": false
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
+  },
+  "status": 200
+}

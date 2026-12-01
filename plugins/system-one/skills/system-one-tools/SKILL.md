@@ -33,7 +33,7 @@ Small typed models answer narrow questions for a fraction of a cent and in a few
 - `judge`: `p_true` for a yes/no, `probabilities` and `confidence` for a choice or score. Options are shuffled, so order does not bias the pick.
 - `extract`: each field has `value`, `p_null` and `confidence`. A null `value` with a high `p_null` means the source lacks it. A `guess` comes only beside its `p_null`; never pass a guess on as fact.
 - `verify_quote`: `verified` with `method: "exact"` is a string match done in code. Otherwise Jev read the section: `verified`, `contradicted` or `unsupported`.
-- `compare_screens` lists the aspects that differ (`layout`, `spacing`, `type`, `colour`, `missing_content`, `extra_content`). It points your own side-by-side look; it is not a sign-off.
+- `compare_screens` lists the aspects that differ (`layout`, `spacing`, `type`, `colour`, `missing_content`, `extra_content`), then `missing`, `different` and `unsure` elements. Pass `elements` as role plus visible text read off the reference ("button New demo"); named elements catch far more than the generic regions. Check each `unsure` element yourself. It points your own side-by-side look; it is not a sign-off.
 - `forecast` returns the Clairic forecast and the code baseline side by side. When they disagree, say so; the baseline is the fallback.
 
 ## Credentials

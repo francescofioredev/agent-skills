@@ -1,0 +1,84 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clef-flash",
+    "state": "A screenshot of a web page.",
+    "questions": {
+      "el0": {
+        "type": "noul",
+        "instructions": "The screenshot shows \"top bar\"."
+      },
+      "el1": {
+        "type": "noul",
+        "instructions": "The screenshot shows \"navigation menu\"."
+      },
+      "el2": {
+        "type": "noul",
+        "instructions": "The screenshot shows \"page title\"."
+      },
+      "el3": {
+        "type": "noul",
+        "instructions": "The screenshot shows \"primary action button\"."
+      },
+      "el4": {
+        "type": "noul",
+        "instructions": "The screenshot shows \"badges and status labels\"."
+      },
+      "el5": {
+        "type": "noul",
+        "instructions": "The screenshot shows \"main table, list or cards\"."
+      },
+      "el6": {
+        "type": "noul",
+        "instructions": "The screenshot shows \"footer\"."
+      }
+    },
+    "images": [
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4ISd3Qk6OAUIBAB8mBBG4glMAAAAAAElFTkSuQmCC"
+    ]
+  },
+  "response": {
+    "result": {
+      "model": "clef-flash",
+      "answers": {
+        "el0": {
+          "type": "noul",
+          "noul": 0.93
+        },
+        "el1": {
+          "type": "noul",
+          "noul": 0.93
+        },
+        "el2": {
+          "type": "noul",
+          "noul": 0.93
+        },
+        "el3": {
+          "type": "noul",
+          "noul": 0.93
+        },
+        "el4": {
+          "type": "noul",
+          "noul": 0.93
+        },
+        "el5": {
+          "type": "noul",
+          "noul": 0.93
+        },
+        "el6": {
+          "type": "noul",
+          "noul": 0.05
+        }
+      },
+      "usage": {
+        "input_tokens": 195,
+        "output_tokens": 56
+      },
+      "truncated": false
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
+  },
+  "status": 200
+}

@@ -78,6 +78,12 @@ export const extract = {
   weak: { text: 'Inv. 77 - Rossi & Figli - EUR 980 - pay by end of next month', fields: FIELDS, reference_date: '2026-12-01' },
   error: { text: 'Invoice 9 from Beta Spa, total 40.00 EUR, due 2027-01-10.', fields: FIELDS },
 };
+const FAILING = Array.from({ length: 12 }, (_, i) => `  x case ${i + 1} fails`).join('\n');
+const LIST = { type: 'list', items: 'text', instructions: 'Names of the failing tests' };
+export const extractList = {
+  uncapped: { text: `FAIL src/a.test.ts\n${FAILING}\nTests: 12 failed, 40 total`, fields: { failed: LIST } },
+  wide: { text: `FAIL src/b.test.ts\n${FAILING}\nTests: 12 failed, 41 total`, fields: { failed: { ...LIST, max_items: 20 } } },
+};
 
 const NOW = 1796112000;
 function windowRows(now, resetsAt, start, rate) {
@@ -94,5 +100,7 @@ export const forecast = {
 
 export const compare = {
   ok: { reference: REF_PNG, built: BUILT_PNG },
-  error: { reference: REF_PNG, built: REF_PNG },
+  error: { reference: REF_PNG, built: REF_PNG, elements: [] },
+  named: { reference: REF_PNG, built: BUILT_PNG, elements: ['red square', 'caption'] },
+  none: { reference: REF_PNG, built: BUILT_PNG, elements: [] },
 };

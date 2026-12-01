@@ -94,6 +94,23 @@ export function screenQuestions() {
   return q;
 }
 
+// Checked when the caller names no elements; coarse.
+export const SCREEN_REGIONS = ['top bar', 'navigation menu', 'page title', 'primary action button', 'badges and status labels', 'main table, list or cards', 'footer'];
+export const MAX_ELEMENTS = 16;
+
+export const SHOT_STATE = 'A screenshot of a web page.';
+
+// Asked on one image at a time: presence read off a pair of images was unreliable.
+export function presenceQuestions(names) {
+  return Object.fromEntries(names.map((name, i) => [`el${i}`, { type: 'noul', instructions: `The screenshot shows "${name}".` }]));
+}
+
+export function sameQuestions(names) {
+  return Object.fromEntries(
+    names.map((name, i) => [`el${i}_same`, { type: 'noul', instructions: `The element "${name}" looks the same on the built page as on the reference design: same text, colour, size and place.` }]),
+  );
+}
+
 // Deterministic shuffle so replayed requests hash the same.
 export function seededShuffle(items, seed) {
   const out = [...items];
