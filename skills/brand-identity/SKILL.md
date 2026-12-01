@@ -21,8 +21,10 @@ Frozen and supplied material is traced faithfully: redraw it as clean vectors, s
 Run this once and say which tools are missing:
 
 ```sh
-bash -c 'for t in node python3 magick; do command -v $t >/dev/null && echo "ok $t" || echo "MISSING $t"; done; python3 -c "import fontTools" 2>/dev/null && echo "ok fonttools" || echo "MISSING fonttools"; { command -v google-chrome || command -v chromium || command -v chromium-browser || ls "/Applications/Google Chrome.app"; } >/dev/null 2>&1 && echo "ok chrome" || echo "MISSING chrome"'
+bash -c 'for t in node python3 magick; do command -v $t >/dev/null && echo "ok $t" || echo "MISSING $t"; done; python3 -c "import fontTools" 2>/dev/null && echo "ok fonttools" || echo "MISSING fonttools"; { [ -x "${CHROME:-}" ] || command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || ls "/Applications/Google Chrome.app" || ls "/Applications/Chromium.app"; } >/dev/null 2>&1 && echo "ok chrome" || echo "MISSING chrome"; command -v codex >/dev/null && echo "ok codex (optional)" || echo "no codex (optional)"'
 ```
+
+The scripts look for Chrome at `$CHROME` first, then the usual macOS and Linux paths, then `google-chrome`, `google-chrome-stable`, `chromium` and `chromium-browser` on `PATH`. Set `CHROME=/path/to/chrome` when it lives elsewhere.
 
 What each gap degrades:
 - **No node:** no script runs. Write boards and tokens by hand as HTML and JSON, and check contrast with the formulas in color.md.

@@ -3,9 +3,10 @@
 // Usage: node mockups.mjs <brand.json> <out-dir> [--only id,id,...] [--png] [--list]
 // brand.logo {lockup, mark, stacked?, wordmark?}: SVG paths, loaded into brand._logos[kind] = {svg, ratio}; narrow mockups use stacked.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { dirname, resolve, join } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+const CHROME_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 const TILE_W = 620, STAGE_H = 420, GAP = 20, PAD = 30, HEADER = 80, CAPTION = 40;
 
@@ -33,8 +34,10 @@ function makeLogo(brand) {
     const asset = (LOGO_CHAIN[kind] || [kind, 'lockup', 'mark']).map((k) => brand._logos[k]).find(Boolean);
     const [maxW, maxH] = Array.isArray(size) ? size : [Infinity, size];
     if (!asset) {
-      const fs = Math.round(Math.min(maxH * 0.7, maxW / Math.max(1, String(brand.name || '').length) * 1.6));
-      return `<span style="font-family:var(--display);font-size:${fs}px;line-height:1;color:${color};${extra}">${esc(brand.name)}</span>`;
+      // Without a mark file, a mark slot gets the initial: the full name overflows square tiles.
+      const text = kind === 'mark' ? [...String(brand.name || '')][0] || '' : String(brand.name || '');
+      const fs = Math.round(Math.min(kind === 'mark' ? maxH : maxH * 0.7, maxW / Math.max(1, text.length) * 1.6));
+      return `<span style="font-family:var(--display);font-size:${fs}px;line-height:1;color:${color};${extra}">${esc(text)}</span>`;
     }
     const h = Math.round(Math.min(maxH, maxW / asset.ratio));
     const w = Math.round(h * asset.ratio);
@@ -220,7 +223,8 @@ const CAPTIONS = {
 
 function findChrome() {
   const candidates = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+    '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+    ...(process.env.PATH || '').split(delimiter).filter(Boolean).flatMap((d) => CHROME_NAMES.map((n) => join(d, n)))];
   return candidates.find((p) => p && existsSync(p));
 }
 

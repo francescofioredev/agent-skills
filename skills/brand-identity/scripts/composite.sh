@@ -5,7 +5,7 @@
 set -euo pipefail
 
 usage="Usage: $0 <scene.png> <artwork.png> <out.png> --quad x1,y1,x2,y2,x3,y3,x4,y4 [--cylinder 0..0.95] [--feather px] [--light 0..1]"
-command -v magick >/dev/null || { echo "ImageMagick 7 (magick) not found; brew install imagemagick" >&2; exit 2; }
+command -v magick >/dev/null || { echo "ImageMagick 7 (magick) not found; macOS: brew install imagemagick, Linux: install ImageMagick 7 (many distros ship 6, which has no magick)" >&2; exit 2; }
 if [ $# -lt 5 ]; then echo "$usage" >&2; exit 2; fi
 
 scene="$1"; art="$2"; out="$3"; shift 3

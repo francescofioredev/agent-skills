@@ -8,9 +8,10 @@
 //     "base": { "gap": 0.2, "ratio": 0.6, "align": "left|center|right|span", "iconGap": 0.45, "markSize": null },
 //     "colors": { "light": { "bg": "#f7f4ee", "ink": "#24211d" }, "dark": { "bg": "#1c1a17", "ink": "#f2ede5" } }, "recolorDark": true }
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { dirname, resolve, join, extname } from 'node:path';
+import { delimiter, dirname, extname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+const CHROME_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 const LEVERS = { gap: 'gap', ratio: 'ratio', align: 'align', 'icon-gap': 'iconGap', 'mark-size': 'markSize' };
 const FONT_FORMATS = { '.ttf': 'truetype', '.otf': 'opentype', '.woff': 'woff', '.woff2': 'woff2' };
@@ -20,7 +21,8 @@ const round = (n) => Math.round(n * 100) / 100;
 
 function findChrome() {
   const candidates = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+    '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+    ...(process.env.PATH || '').split(delimiter).filter(Boolean).flatMap((d) => CHROME_NAMES.map((n) => join(d, n)))];
   return candidates.find((p) => p && existsSync(p));
 }
 
