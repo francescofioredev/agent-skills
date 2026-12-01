@@ -1,0 +1,32 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "text": "Deploy 4812 to production finished at 14:02. All 12 pods are healthy and the smoke tests passed."
+    },
+    "questions": {
+      "answer": {
+        "type": "noul",
+        "instructions": "Did the deploy succeed?",
+        "criteria": {
+          "true": "Yes.",
+          "false": "No."
+        }
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "answer": {
+        "type": "noul",
+        "noul": 0.98
+      }
+    },
+    "usage": {
+      "input_tokens": 327,
+      "output_tokens": 20
+    }
+  },
+  "status": 200
+}

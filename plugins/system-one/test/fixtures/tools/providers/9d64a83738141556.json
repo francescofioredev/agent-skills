@@ -1,0 +1,54 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clairic-flash",
+    "fields": {
+      "usage": {
+        "type": "forecast",
+        "instructions": "used_percentage at each next step",
+        "horizon": 12,
+        "interval": "step",
+        "min": 0,
+        "max": 100
+      }
+    },
+    "state": "Rate-limit used_percentage of the Claude five_hour window, one reading per 10 minutes:\n2\n2\n5\n8\n8\n11\n14\n14\n17\n20\n20\n23\n26\n26\n29\n32\n32\n35\n38"
+  },
+  "response": {
+    "result": {
+      "model": "clairic-flash",
+      "answers": {
+        "usage": {
+          "type": "forecast",
+          "value": [
+            41,
+            44,
+            47,
+            50,
+            54,
+            57,
+            60,
+            63,
+            66,
+            69,
+            72,
+            75
+          ],
+          "valid": true,
+          "complete": true,
+          "p_null": 0.02,
+          "confidence": 0.93
+        }
+      },
+      "usage": {
+        "input_tokens": 83,
+        "output_tokens": 8
+      },
+      "truncated": false
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
+  },
+  "status": 200
+}

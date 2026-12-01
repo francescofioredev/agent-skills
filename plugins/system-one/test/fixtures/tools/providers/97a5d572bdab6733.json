@@ -1,0 +1,40 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clef-flash",
+    "state": "See the images.",
+    "questions": {
+      "answer": {
+        "type": "noul",
+        "instructions": "Is the image mostly red?",
+        "criteria": {
+          "true": "Yes.",
+          "false": "No."
+        }
+      }
+    },
+    "images": [
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4ISd3Qk6OAUIBAB8mBBG4glMAAAAAAElFTkSuQmCC"
+    ]
+  },
+  "response": {
+    "result": {
+      "model": "clef-flash",
+      "answers": {
+        "answer": {
+          "type": "noul",
+          "noul": 0.92
+        }
+      },
+      "usage": {
+        "input_tokens": 77,
+        "output_tokens": 8
+      },
+      "truncated": false
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
+  },
+  "status": 200
+}

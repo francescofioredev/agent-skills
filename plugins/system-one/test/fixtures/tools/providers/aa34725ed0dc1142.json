@@ -1,0 +1,23 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "text": "Release 7.2 was rolled back at 09:10 after error rates rose."
+    },
+    "questions": {
+      "answer": {
+        "type": "noul",
+        "instructions": "Was the release rolled back?",
+        "criteria": {
+          "true": "Yes.",
+          "false": "No."
+        }
+      }
+    }
+  },
+  "response": {
+    "detail": "synthetic provider error"
+  },
+  "status": 500
+}

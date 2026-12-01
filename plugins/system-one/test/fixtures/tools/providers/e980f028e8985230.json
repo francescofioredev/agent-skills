@@ -1,0 +1,44 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "text": "The room was spotless and the staff were lovely, but the street noise kept us awake every night."
+    },
+    "questions": {
+      "answer": {
+        "type": "score",
+        "instructions": "How positive is this review?",
+        "criteria": [
+          "negative",
+          "mixed",
+          "positive"
+        ]
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "answer": {
+        "type": "score",
+        "score": 1,
+        "confidence": 1,
+        "legend": {
+          "0": "negative",
+          "1": "mixed",
+          "2": "positive"
+        },
+        "probabilities": {
+          "0": 0,
+          "1": 1,
+          "2": 0
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 323,
+      "output_tokens": 17
+    }
+  },
+  "status": 200
+}

@@ -1,0 +1,84 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clef-flash",
+    "state": "Image 1 is the reference design. Image 2 is the built page at the same viewport.",
+    "questions": {
+      "overall": {
+        "type": "score",
+        "instructions": "The first image is the reference design and the second is the built page. How closely does the built page match the reference?",
+        "criteria": [
+          "Not at all: a different page.",
+          "Loosely: the same page, but most sections differ.",
+          "Partly: the structure matches, with several visible differences.",
+          "Closely: only small differences in spacing, type or colour.",
+          "Exactly: no visible difference."
+        ]
+      },
+      "layout": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The second screenshot places the same blocks in the same arrangement and order as the first.",
+        "criteria": {
+          "true": "Yes, they match.",
+          "false": "No, they differ visibly."
+        }
+      },
+      "spacing": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The gaps, padding and margins in the second screenshot match the first.",
+        "criteria": {
+          "true": "Yes, they match.",
+          "false": "No, they differ visibly."
+        }
+      },
+      "type": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The fonts, sizes, weights and line heights in the second screenshot match the first.",
+        "criteria": {
+          "true": "Yes, they match.",
+          "false": "No, they differ visibly."
+        }
+      },
+      "colour": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The colours of backgrounds, text, borders and buttons in the second screenshot match the first.",
+        "criteria": {
+          "true": "Yes, they match.",
+          "false": "No, they differ visibly."
+        }
+      },
+      "missing_content": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The second screenshot lacks text, images or controls that the first one shows.",
+        "criteria": {
+          "true": "Yes, something is missing or added.",
+          "false": "No, the content is the same."
+        }
+      },
+      "extra_content": {
+        "type": "noul",
+        "instructions": "The first image is the reference design and the second is the built page. The second screenshot shows text, images or controls that the first one does not.",
+        "criteria": {
+          "true": "Yes, something is missing or added.",
+          "false": "No, the content is the same."
+        }
+      }
+    },
+    "images": [
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4ISd3Qk6OAUIBAB8mBBG4glMAAAAAAElFTkSuQmCC",
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4ISd3Qk6OAUIBAB8mBBG4glMAAAAAAElFTkSuQmCC"
+    ]
+  },
+  "response": {
+    "result": null,
+    "success": false,
+    "errors": [
+      {
+        "code": 3043,
+        "message": "synthetic provider error"
+      }
+    ],
+    "messages": []
+  },
+  "status": 500
+}

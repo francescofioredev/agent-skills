@@ -1,0 +1,32 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clef-flash",
+    "state": "See the images.",
+    "questions": {
+      "answer": {
+        "type": "noul",
+        "instructions": "Is the image mostly blue?",
+        "criteria": {
+          "true": "Yes.",
+          "false": "No."
+        }
+      }
+    },
+    "images": [
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4ISd3Qk6OAUIBAB8mBBG4glMAAAAAAElFTkSuQmCC"
+    ]
+  },
+  "response": {
+    "result": null,
+    "success": false,
+    "errors": [
+      {
+        "code": 3043,
+        "message": "synthetic provider error"
+      }
+    ],
+    "messages": []
+  },
+  "status": 500
+}

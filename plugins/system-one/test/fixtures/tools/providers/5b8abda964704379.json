@@ -1,0 +1,39 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clairic",
+    "fields": {
+      "record": {
+        "type": "object",
+        "instructions": "The requested fields, each read from the input.",
+        "properties": {
+          "vendor": {
+            "type": "text",
+            "instructions": "Who issued the invoice"
+          },
+          "total": {
+            "type": "number",
+            "instructions": "Invoice total"
+          }
+        }
+      },
+      "due": {
+        "type": "date",
+        "instructions": "Payment due date"
+      }
+    },
+    "state": "Invoice 9 from Beta Spa, total 40.00 EUR, due 2027-01-10."
+  },
+  "response": {
+    "result": null,
+    "success": false,
+    "errors": [
+      {
+        "code": 3043,
+        "message": "synthetic provider error"
+      }
+    ],
+    "messages": []
+  },
+  "status": 500
+}

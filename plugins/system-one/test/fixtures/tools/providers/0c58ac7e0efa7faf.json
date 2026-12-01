@@ -1,0 +1,87 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": "L000| # Ledger service\nL001| \nL002| The ledger service records payments for the shop and exposes them to the reporting jobs.\nL003| \nL004| ## Running it\nL005| \nL006| Start it with `make run`. The service listens on port 8443 over TLS and reads its settings from `ledger.toml`.\nL007| Logs go to standard output in JSON, one event per line.\nL008| \nL009| ## Storage\nL010| \nL011| Payments are stored in Postgres 16. Each payment row keeps the amount in cents, the currency code and the customer id.\nL012| Rows are never deleted; a refund is a new row with a negative amount.\nL013| \nL014| ## Backups\nL015| \nL016| A full backup runs every night at 02:00 UTC and is kept for 30 days.\nL017| Restores are tested on the first Monday of each month.\nL018| \nL019| ## Limits\nL020| \nL021| A single payment may not exceed 50,000 euros. Larger transfers go through the treasury desk by hand.",
+    "questions": {
+      "where": {
+        "type": "choice",
+        "instructions": "Which line of the document contains the answer to: \"Which port does the service listen on?\"?",
+        "criteria": {
+          "L000": null,
+          "L001": null,
+          "L002": null,
+          "L003": null,
+          "L004": null,
+          "L005": null,
+          "L006": null,
+          "L007": null,
+          "L008": null,
+          "L009": null,
+          "L010": null,
+          "L011": null,
+          "L012": null,
+          "L013": null,
+          "L014": null,
+          "L015": null,
+          "L016": null,
+          "L017": null,
+          "L018": null,
+          "L019": null,
+          "L020": null,
+          "L021": null
+        }
+      },
+      "exists": {
+        "type": "noul",
+        "instructions": "Does any line of the document address or answer: \"Which port does the service listen on?\"?",
+        "criteria": {
+          "true": "At least one line of the document states or directly implies the answer",
+          "false": "No line of the document addresses this"
+        }
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "where": {
+        "type": "choice",
+        "choice": "L006",
+        "confidence": 1,
+        "probabilities": {
+          "L000": 0,
+          "L001": 0,
+          "L002": 0,
+          "L003": 0,
+          "L004": 0,
+          "L005": 0,
+          "L006": 1,
+          "L007": 0,
+          "L008": 0,
+          "L009": 0,
+          "L010": 0,
+          "L011": 0,
+          "L012": 0,
+          "L013": 0,
+          "L014": 0,
+          "L015": 0,
+          "L016": 0,
+          "L017": 0,
+          "L018": 0,
+          "L019": 0,
+          "L020": 0,
+          "L021": 0
+        }
+      },
+      "exists": {
+        "type": "noul",
+        "noul": 0.99
+      }
+    },
+    "usage": {
+      "input_tokens": 850,
+      "output_tokens": 257
+    }
+  },
+  "status": 200
+}

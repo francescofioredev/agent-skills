@@ -1,0 +1,39 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "text": "Bug report: saving an order shows \"duplicate key value violates unique constraint orders_pkey\" and nothing is written."
+    },
+    "questions": {
+      "answer": {
+        "type": "choice",
+        "instructions": "Which part of the system is the bug in?",
+        "criteria": {
+          "frontend": null,
+          "network": null,
+          "database": null
+        }
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "answer": {
+        "type": "choice",
+        "choice": "database",
+        "confidence": 1,
+        "probabilities": {
+          "frontend": 0,
+          "network": 0,
+          "database": 1
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 327,
+      "output_tokens": 38
+    }
+  },
+  "status": 200
+}

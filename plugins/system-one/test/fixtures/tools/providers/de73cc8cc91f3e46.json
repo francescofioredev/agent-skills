@@ -1,0 +1,63 @@
+{
+  "synthetic": true,
+  "request": {
+    "model": "clairic-flash",
+    "fields": {
+      "record": {
+        "type": "object",
+        "instructions": "The requested fields, each read from the input.",
+        "properties": {
+          "vendor": {
+            "type": "text",
+            "instructions": "Who issued the invoice"
+          },
+          "total": {
+            "type": "number",
+            "instructions": "Invoice total"
+          }
+        }
+      },
+      "due": {
+        "type": "date",
+        "instructions": "Payment due date"
+      }
+    },
+    "state": "Inv. 77 - Rossi & Figli - EUR 980 - pay by end of next month",
+    "reference_date": "2026-12-01"
+  },
+  "response": {
+    "result": {
+      "model": "clairic-flash",
+      "answers": {
+        "record": {
+          "type": "object",
+          "value": {
+            "vendor": "Rossi & Figli",
+            "total": 980
+          },
+          "valid": false,
+          "complete": true,
+          "p_null": 0.02,
+          "confidence": 0.3
+        },
+        "due": {
+          "type": "date",
+          "value": "2027-01-31",
+          "valid": false,
+          "complete": true,
+          "p_null": 0.02,
+          "confidence": 0.3
+        }
+      },
+      "usage": {
+        "input_tokens": 106,
+        "output_tokens": 16
+      },
+      "truncated": false
+    },
+    "success": true,
+    "errors": [],
+    "messages": []
+  },
+  "status": 200
+}
