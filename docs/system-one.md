@@ -10,6 +10,8 @@ This page is the reference: how each part decides, what it was scored on, and ho
 
 The MCP server `system-one` exposes seven tools. The skill `system-one-tools` tells Claude when to call them; an unsettled or error result always means "do it yourself".
 
+By default the first five below load up front: `tools/list` marks them with `_meta["anthropic/alwaysLoad"]`, so Claude Code does not defer them behind tool search. `compare_screens` and `forecast` stay deferred. The `tool_loading` option (`core`, `always` or `deferred`) changes the set; an empty or unknown value means `core`. Each description starts with when to use the tool instead of Read, Grep or a subagent, since tool search matches the start of a description.
+
 | Tool | Model | What it does |
 |---|---|---|
 | `find_in` | Jev | Numbers the lines of a file or text and asks, in windows of 255 lines, which lines answer the query and whether any does. Returns `found`, `not here` (below 0.35) or `unsettled`, with line ranges and their text. |
