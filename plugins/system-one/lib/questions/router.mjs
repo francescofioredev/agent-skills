@@ -93,7 +93,7 @@ function gateQuestions() {
   return q;
 }
 
-export function pass1Questions(roster, seed, { withGates = true } = {}) {
+export function pass1Questions(roster, seed) {
   const criteria = {};
   for (const e of shuffle(roster, seed)) criteria[e.name] = oneLine(describe(e)) || e.name;
   const q = {
@@ -103,7 +103,7 @@ export function pass1Questions(roster, seed, { withGates = true } = {}) {
       criteria,
     },
   };
-  return withGates ? { ...q, ...gateQuestions() } : q;
+  return { ...q, ...gateQuestions() };
 }
 
 export function categoryQuestions() {
@@ -113,7 +113,6 @@ export function categoryQuestions() {
       instructions: "Which kind of work is the user's latest request about?",
       criteria: { ...CATEGORIES, [GENERAL]: 'A general question, explanation, advice or conversation that needs no specific tool or service.' },
     },
-    ...gateQuestions(),
   };
 }
 
@@ -187,14 +186,6 @@ export async function categorize(entries, { cache = {}, allow = () => true, feat
   return { cache, usd, asked: todo.length };
 }
 
-// The settled category's entries plus every uncategorized one; null means use the whole roster.
-export function subsetFor(list, dist) {
-  const [top, p] = Object.entries(dist || {}).sort((a, b) => b[1] - a[1])[0] || [];
-  if (!top || top === GENERAL || !(top in CATEGORIES) || !(Number(p) >= SETTLED)) return null;
-  const sub = list.filter((e) => !Array.isArray(e.categories) || !e.categories.length || e.categories.includes(top));
-  return sub.length && sub.length < list.length ? sub : null;
-}
-
 const words = (s) => ` ${String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
 
 const isServer = (e) => e?.kind === 'mcp' || String(e?.name).startsWith('mcp:');
@@ -234,7 +225,7 @@ export function preferServer(picks, cands) {
   return [server, ...picks.filter((p) => p !== server)].slice(0, SHORTLIST);
 }
 
-// Category pass, then the two cookbook passes. Never throws; a provider failure comes back as `error` with no picks.
+// The two cookbook passes; a categorized roster adds a logged category question to pass 1. Never throws; a provider failure comes back as `error` with no picks.
 export async function suggest({ prompt, roster, sessionId = null, feature = 'router', budget = () => true, timeoutMs = 1500 }) {
   const out = { picks: [], probs: {}, unsettled: false, hint: null, usd: 0, error: null };
   const skip = skipReason(prompt);
@@ -247,30 +238,20 @@ export async function suggest({ prompt, roster, sessionId = null, feature = 'rou
   const call = (questions) => ask({ state, questions, feature, sessionId, timeoutMs });
   const categorized = list.some((e) => Array.isArray(e.categories));
 
-  const p1 = await call(categorized ? categoryQuestions() : pass1Questions(list, seed));
+  const p1 = await call(categorized ? { ...pass1Questions(list, seed), ...categoryQuestions() } : pass1Questions(list, seed));
   if (!p1.ok) return { ...out, error: p1.error };
   out.usd += p1.usd || 0;
   const g = gates(p1.answers);
   out.probs = { action: r3(g.action), named: r3(g.named) };
-  let pool = list;
-  let dist = p1.answers.which?.probabilities || {};
   if (categorized) {
     const cd = p1.answers.category?.probabilities || {};
     out.probs.category = Object.fromEntries(Object.entries(cd).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => [k, r3(Number(v) || 0)]));
-    pool = subsetFor(list, cd) || list;
-    out.probs.pool = pool.length;
   }
   if (g.action < ACTION_THRESHOLD && g.named < NAMED_THRESHOLD) return out;
   if (!budget()) return { ...out, error: 'budget' };
 
-  if (categorized && pool.length > SHORTLIST) {
-    const pb = await call(pass1Questions(pool, seed, { withGates: false }));
-    if (!pb.ok) return { ...out, error: pb.error };
-    out.usd += pb.usd || 0;
-    dist = pb.answers.which?.probabilities || {};
-    if (!budget()) return { ...out, error: 'budget' };
-  }
-  const ranked = pool
+  const dist = p1.answers.which?.probabilities || {};
+  const ranked = list
     .map((e) => ({ e, p: Number(dist[e.name]) || 0 }))
     .sort((a, b) => b.p - a.p || (a.e.name < b.e.name ? -1 : 1))
     .slice(0, SHORTLIST);

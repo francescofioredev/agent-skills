@@ -1,0 +1,115 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "request": "Turn these quarterly sales numbers into a short pptx deck with one chart per region",
+      "recent_context": ""
+    },
+    "questions": {
+      "which": {
+        "type": "choice",
+        "instructions": "Which of these skills, if any, is the right one to load to help with the user's latest request?",
+        "criteria": {
+          "pdf": "Use this skill whenever the user wants to do anything with PDF files: extract text and tables, merge or split documents, fill PDF forms, add watermarks.",
+          "anthropic-skills:docs": "Editable docs people share and comment on: reports, proposals, guides, letters and other writing to keep, share or print.",
+          "pptx": "Use this skill any time a .pptx file is involved: creating slide decks, pitch decks or presentations, reading or editing existing slides, or turning content in…",
+          "brand-identity": "Brand identity toolkit: mood check, palette, contrast, font shortlist, logo balance and lockups, mockups, favicons and design tokens.",
+          "disk-cleanup": "Weekly disk-space analysis and cleanup for this Mac's coding footprint.",
+          "xlsx": "Use this skill any time a spreadsheet file is the primary input or output: open, read, edit or create .xlsx and .csv files, add formulas, formatting and charts.",
+          "orchestrate": "Run work as an orchestrator over parallel subagent lanes with role agents, briefs, merge order and tiered questions.",
+          "mcp:claude_ai_Linear": "claude.ai connector Linear."
+        }
+      },
+      "named": {
+        "type": "noul",
+        "instructions": "Does the request ask for a specific named tool, format, template, or method to be used, rather than for general help?"
+      },
+      "gate::acts_on_user_system": {
+        "type": "noul",
+        "instructions": "Is the assistant being asked to act on the user's files, accounts, devices, or online services, rather than only to explain or advise?"
+      },
+      "gate::would_follow_documented_procedure": {
+        "type": "noul",
+        "instructions": "Would a careful expert answering this consult a specific documented procedure or set of commands, rather than answering from general understanding?"
+      },
+      "gate::prose_suffices": {
+        "type": "noul",
+        "instructions": "Could a knowledgeable generalist fully satisfy this request in prose, with no tools, no documentation, and no access to the user's files or accounts?"
+      },
+      "category": {
+        "type": "choice",
+        "instructions": "Which kind of work is the user's latest request about?",
+        "criteria": {
+          "code_and_repositories": "Writing, reviewing, testing, running or debugging code; git, pull requests and CI.",
+          "web_and_visual_design": "Designing or building web pages and user interfaces, brands, logos, diagrams or other visuals.",
+          "documents_and_office_files": "Creating, reading or editing documents, slides, spreadsheets, PDFs or notes.",
+          "browser_and_desktop_control": "Operating a web browser or desktop apps: navigating, clicking, filling forms, reading pages, screenshots.",
+          "issues_messaging_and_calendar": "Work trackers, issues and projects, email, chat messages and calendars.",
+          "infrastructure_and_data": "Servers, clusters, cloud services, deployments, domains and databases.",
+          "research_and_reference": "Looking up documentation, searching the web or a knowledge base, researching a topic.",
+          "media_generation": "Generating or editing images, video, audio or speech.",
+          "agents_and_ai_tooling": "Agent workflows and orchestration, Claude configuration, skills, plugins, hooks and LLM APIs.",
+          "general_conversation": "A general question, explanation, advice or conversation that needs no specific tool or service."
+        }
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "which": {
+        "type": "choice",
+        "choice": "pptx",
+        "confidence": 0.98,
+        "probabilities": {
+          "pdf": 0,
+          "anthropic-skills:docs": 0,
+          "pptx": 0.98,
+          "brand-identity": 0,
+          "disk-cleanup": 0,
+          "xlsx": 0.02,
+          "orchestrate": 0,
+          "mcp:claude_ai_Linear": 0
+        }
+      },
+      "named": {
+        "type": "noul",
+        "noul": 0.91
+      },
+      "gate::acts_on_user_system": {
+        "type": "noul",
+        "noul": 0.72
+      },
+      "gate::would_follow_documented_procedure": {
+        "type": "noul",
+        "noul": 0.43
+      },
+      "gate::prose_suffices": {
+        "type": "noul",
+        "noul": 0.08
+      },
+      "category": {
+        "type": "choice",
+        "choice": "documents_and_office_files",
+        "confidence": 1,
+        "probabilities": {
+          "code_and_repositories": 0,
+          "web_and_visual_design": 0,
+          "documents_and_office_files": 1,
+          "browser_and_desktop_control": 0,
+          "issues_messaging_and_calendar": 0,
+          "infrastructure_and_data": 0,
+          "research_and_reference": 0,
+          "media_generation": 0,
+          "agents_and_ai_tooling": 0,
+          "general_conversation": 0
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 1123,
+      "output_tokens": 307
+    }
+  },
+  "status": 200
+}

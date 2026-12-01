@@ -18,7 +18,6 @@ import {
   preferServer,
   shuffle,
   skipReason,
-  subsetFor,
   suggest,
   usable,
   wrappedServer,
@@ -176,19 +175,10 @@ test('live: a missing roster fails open and spawns a refresh', async () => {
   assert.ok(Array.isArray(built[r.cwd]));
 });
 
-test('category pass: one choice with a general option, plus the gates', () => {
+test('category question: one choice with a general option, no gates of its own', () => {
   const q = categoryQuestions();
-  assert.equal(Object.values(q).filter((x) => x.type === 'choice').length, 1);
+  assert.deepEqual(Object.keys(q), ['category']);
   assert.ok('general_conversation' in q.category.criteria);
-  assert.ok(q['gate::prose_suffices'] && q.named);
-});
-
-test('subsetFor keeps the settled category and uncategorized entries', () => {
-  const sub = subsetFor(categorized, { documents_and_office_files: 0.9 });
-  assert.deepEqual(sub.map((e) => e.name).sort(), ['anthropic-skills:docs', 'disk-cleanup', 'pdf', 'pptx', 'xlsx']);
-  assert.equal(subsetFor(categorized, { documents_and_office_files: 0.6, web_and_visual_design: 0.4 }), null);
-  assert.equal(subsetFor(categorized, { general_conversation: 0.95 }), null);
-  assert.equal(subsetFor(categorized, {}), null);
 });
 
 test('wrappedServer needs a namespace, mcp__ prefix or tool name, not a product mention', () => {
@@ -232,13 +222,14 @@ test('categorize asks once per new entry and reuses the cache', async () => {
   }
 });
 
-test('live, categorized roster: the category narrows the shortlist', () => {
+test('live, categorized roster: the category is logged, the whole roster is ranked', () => {
   const r = run(PICK, { list: categorized });
   assert.equal(r.status, 0);
   assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /pptx/);
   const l = r.lines.at(-1);
   assert.deepEqual(l.would.picks, ['pptx']);
-  assert.equal(l.would.probs.pool, 5);
+  assert.equal(Object.keys(l.would.probs.category)[0], 'documents_and_office_files');
+  assert.equal(l.would.probs.pool, undefined);
 });
 
 test('live, categorized roster: a general prompt stops after one call', () => {
