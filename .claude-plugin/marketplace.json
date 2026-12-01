@@ -10,6 +10,12 @@
       "version": "0.1.1",
       "strict": false,
       "skills": ["./skills/brand-identity"]
+    },
+    {
+      "name": "system-one",
+      "source": "./plugins/system-one",
+      "version": "0.1.0",
+      "description": "Small typed models (Jev, Clairic, Clef) inside Claude Code: MCP tools and hooks that run in shadow until switched on, with a daily spend cap."
     }
   ]
 }

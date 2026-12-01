@@ -27,7 +27,24 @@ for dir in skills/*/; do
   done
 done
 
-if grep -rnIE '/Users/[a-z]|/home/[a-z]' skills; then err "skills" "absolute home paths found"; fi
+for dir in plugins/*/; do
+  [ -d "$dir" ] || continue
+  name=$(basename "$dir"); pj="$dir.claude-plugin/plugin.json"
+  [ -f "$pj" ] || { err "$name" "missing .claude-plugin/plugin.json"; continue; }
+  pname=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).name)' "$pj") || err "$name" "invalid plugin.json"
+  [ "$pname" = "$name" ] || err "$name" "plugin.json name '$pname' differs from folder"
+  while IFS= read -r s; do
+    node --check "$s" || err "$name" "syntax error in $s"
+  done < <(find "$dir" -type f \( -name '*.mjs' -o -name '*.js' \))
+  for sk in "$dir"skills/*/; do
+    [ -f "${sk}SKILL.md" ] || continue
+    sname=$(basename "$sk")
+    fname=$(awk 'NR==1{next} /^---$/{exit} {print}' "${sk}SKILL.md" | sed -n 's/^name: *//p' | head -1)
+    [ "$fname" = "$sname" ] || err "$name/$sname" "frontmatter name '$fname' differs from folder"
+  done
+done
+
+if grep -rnIE '/Users/[a-z]|/home/[a-z]' skills plugins; then err "skills" "absolute home paths found"; fi
 
 [ "$fail" = 0 ] && echo "All skills valid."
 exit "$fail"

@@ -38,6 +38,12 @@ Without `-g` the skill goes into the current project. Remove one with `npx skill
 | [disk-cleanup](docs/disk-cleanup.md) | Weekly disk check for a developer Mac: caches, closed Claude Code scratchpads, growth since last week. Proposes, then deletes only what you pick. Has an unattended mode for scheduled runs. | macOS, bash |
 | [orchestrate](docs/orchestrate.md) | Runs multi-part work as an orchestrator over parallel subagent lanes: role agents, a git-backed state repo for claims and numbers, tiered questions, and a `lean` or `full` profile so review cost matches the stakes. | Claude Code, Python 3, git, `gh` |
 
+## Plugins
+
+| Plugin | What it does | Install |
+|---|---|---|
+| [system-one](docs/system-one.md) | Small typed models (Jev, Clairic, Clef) inside Claude Code: MCP tools, a prompt router and guard hooks. Hooks run in shadow until you switch them on; a daily cap stops hook spend. | `/plugin install system-one@francesco-skills` |
+
 ### Published separately
 
 | Skill | What it does | Install |
@@ -67,9 +73,10 @@ skills/<name>/references/   detail loaded on demand, phase by phase
 skills/<name>/scripts/      deterministic helpers the agent runs
 skills/<name>/assets/       templates and examples used in the output
 docs/<name>.md              human documentation: what, when, how, requirements
+plugins/<name>/             a full plugin: manifest, hooks, MCP server, tests
 ```
 
-`.claude-plugin/marketplace.json` exposes the plugin. `scripts/validate.sh` checks every skill's frontmatter and runs in CI.
+`.claude-plugin/marketplace.json` exposes the plugins. `scripts/validate.sh` checks every skill's frontmatter and each plugin's manifest and syntax, and runs in CI with the plugin tests.
 
 ## License
 

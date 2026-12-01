@@ -12,3 +12,4 @@ jobs:
         with:
           node-version: 22
       - run: bash scripts/validate.sh
+      - run: node --test 'plugins/*/test/**/*.test.mjs'
