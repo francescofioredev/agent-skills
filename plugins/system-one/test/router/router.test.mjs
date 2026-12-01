@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, frontmatter } from '../../bin/build-roster.mjs';
+import { buildFor, frontmatter } from '../../scripts/build-roster.mjs';
 import { hintText, oneLine, pass1Questions, pass2Questions, shuffle, skipReason, suggest, usable } from '../../lib/questions/router.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));

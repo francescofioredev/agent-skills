@@ -10,7 +10,7 @@ export { suggest };
 
 const ROSTER_TTL_MS = 24 * 3600 * 1000;
 const REFRESH_DEBOUNCE_MS = 10 * 60 * 1000;
-const builder = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'build-roster.mjs');
+const builder = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'build-roster.mjs');
 
 function readJson(file) {
   try {
