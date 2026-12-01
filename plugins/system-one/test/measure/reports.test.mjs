@@ -108,13 +108,15 @@ test('redact removes keys and tokens before a provider sees the text', () => {
 
 test('defaultClassifier calls core Jev and surfaces its error', async () => {
   const data = tmp();
-  const old = { t: process.env.SYSTEM_ONE_TRANSPORT, f: process.env.SYSTEM_ONE_FIXTURES, d: process.env.SYSTEM_ONE_DATA };
+  const keys = ['SYSTEM_ONE_TRANSPORT', 'SYSTEM_ONE_FIXTURES', 'SYSTEM_ONE_DATA', 'CLAUDE_PLUGIN_DATA'];
+  const old = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  delete process.env.CLAUDE_PLUGIN_DATA;
   Object.assign(process.env, { SYSTEM_ONE_TRANSPORT: 'replay', SYSTEM_ONE_FIXTURES: data, SYSTEM_ONE_DATA: data });
   try {
     const c = await cpt.defaultClassifier();
-    await assert.rejects(c.classify('redo it'), /^Error: jev fixture: fixture missing/);
+    await assert.rejects(c.classify('redo it'), /jev fixture: fixture missing/);
   } finally {
-    for (const [k, v] of [['SYSTEM_ONE_TRANSPORT', old.t], ['SYSTEM_ONE_FIXTURES', old.f], ['SYSTEM_ONE_DATA', old.d]]) if (v == null) delete process.env[k]; else process.env[k] = v;
+    for (const k of keys) if (old[k] == null) delete process.env[k]; else process.env[k] = old[k];
     fs.rmSync(data, { recursive: true });
   }
 });

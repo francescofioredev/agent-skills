@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { burnRate, currentWindow, seasonalNaive } from '../../lib/forecast-baseline.mjs';
-import { backtest, clairicPrediction, closedWindows, fixtureClairic, parseForecast } from '../../eval/backtest-forecast.mjs';
+import { backtest, clairicPrediction, closedWindows, fixtureClairic, liveClairic, parseForecast } from '../../eval/backtest-forecast.mjs';
 
 const T = 1_790_000_000;
 const H = 3600;
@@ -54,4 +56,26 @@ test('backtest on the synthetic fixture scores every method', async () => {
   assert.deepEqual(Object.keys(r.methods.five_hour).sort(), ['burn', 'clairic']);
   assert.ok(r.methods.seven_day.seasonal_naive.n > 0);
   assert.ok(r.methods.seven_day.seasonal_naive.mae_final < r.methods.seven_day.burn.mae_final);
+});
+
+test('liveClairic calls core Clairic with its model name and reads the usage answer', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'measure-'));
+  const keys = ['SYSTEM_ONE_TRANSPORT', 'SYSTEM_ONE_FIXTURES', 'SYSTEM_ONE_DATA', 'CLAUDE_PLUGIN_DATA'];
+  const old = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  delete process.env.CLAUDE_PLUGIN_DATA;
+  Object.assign(process.env, { SYSTEM_ONE_TRANSPORT: 'replay', SYSTEM_ONE_FIXTURES: dir, SYSTEM_ONE_DATA: dir });
+  try {
+    const c = await liveClairic();
+    assert.equal(c.source, 'live clairic-flash');
+    const req = { window: 'five_hour', series: [{ v: 10 }, { v: 20 }], horizon: 2 };
+    const miss = await c.forecast(req).catch((e) => e.message);
+    const hash = /fixture missing (\w+)/.exec(miss)?.[1];
+    assert.ok(hash, miss);
+    const response = { result: { answers: { usage: [30, 40] }, usage: { input_tokens: 5, output_tokens: 2 }, model: 'clairic-flash' } };
+    fs.writeFileSync(path.join(dir, `${hash}.json`), JSON.stringify({ response, status: 200 }));
+    assert.deepEqual(await c.forecast(req), [30, 40]);
+  } finally {
+    for (const k of keys) if (old[k] == null) delete process.env[k]; else process.env[k] = old[k];
+    fs.rmSync(dir, { recursive: true });
+  }
 });

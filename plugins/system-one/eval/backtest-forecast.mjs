@@ -76,7 +76,7 @@ export function fixtureClairic(fixture) {
 }
 
 // Live: core's Clairic provider; it reads Cloudflare credentials itself and fails with a reason, never an empty answer.
-export async function liveClairic(model = '@cf/clairic/forecast-flash') {
+export async function liveClairic(model = 'clairic-flash') {
   const p = new URL('../lib/providers/clairic.mjs', import.meta.url);
   if (!fs.existsSync(p)) throw new Error('clairic provider not landed: lib/providers/clairic.mjs is missing');
   const clairic = await import(p.href);
@@ -86,7 +86,7 @@ export async function liveClairic(model = '@cf/clairic/forecast-flash') {
       const state = `Rate-limit used_percentage of the Claude ${window} window, one reading per ${STEP_S[window] / 60} minutes:\n${series.map((s) => s.v).join('\n')}`;
       const r = await clairic.run({ state, fields: { usage: { type: 'forecast', horizon, interval: 'step' } }, feature: 'eval-backtest', timeoutMs: 30000, model });
       if (!r.ok) throw new Error(r.error);
-      return parseForecast(r.result?.usage ?? r.answers?.usage ?? r.result);
+      return parseForecast(r.answers?.usage);
     },
   };
 }
