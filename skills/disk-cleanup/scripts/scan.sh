@@ -2,9 +2,9 @@
 # Read-only disk report. Writes a size snapshot to compare against next week.
 set -u
 SKILL="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="$HOME/.local/state/disk-cleanup"
+STATE="${DISK_CLEANUP_STATE:-$HOME/.local/state/disk-cleanup}"
+HOTSPOTS="${DISK_CLEANUP_HOTSPOTS:-$SKILL/hotspots.tsv}"
 TMPROOT="/private/tmp/claude-$(id -u)"
-QUAR="$HOME/.local/state/disk-reclaim/quarantine"
 mkdir -p "$STATE"
 
 kb() { du -sk "$1" 2>/dev/null | cut -f1; }
@@ -13,18 +13,6 @@ running_ids() { ps -axo command | grep -o -- '--resume=[0-9a-f-]*' | cut -d= -f2
 
 echo "## Free space"
 df -k /System/Volumes/Data | tail -1 | awk '{printf "%.1fG free of %.0fG (%s used)\n", $4/1048576, $2/1048576, $5}'
-
-if [ -d "$QUAR" ]; then
-  echo
-  echo "## disk-reclaim quarantine (expired runs are freed by: reclaimctl expire --confirm)"
-  cutoff=$(date -v-7d +%Y%m%d)
-  for r in "$QUAR"/*/; do
-    [ -d "$r" ] || continue
-    name=$(basename "$r"); day=${name%%-*}
-    [ "$day" -lt "$cutoff" ] && st=EXPIRED || st=restorable
-    echo "$(h "$(kb "$r")")	$name	$st"
-  done
-fi
 
 echo
 echo "## Claude scratchpads in $TMPROOT"
@@ -46,14 +34,15 @@ echo "closed sessions: $nclosed, $(h $closed) reclaimable · live sessions: $(h 
 
 echo
 echo "## Hotspots"
-grep -v '^#' "$SKILL/hotspots.tsv" | while IFS=$'\t' read -r kind label path cmd; do
+grep -v '^#' "$HOTSPOTS" | while IFS=$'\t' read -r kind label path cmd; do
   [ -n "$kind" ] || continue
   if [ "$path" = - ]; then echo "$kind	n/a	$label	$cmd"; continue; fi
   p="${path/#\~/$HOME}"; [ -e "$p" ] || continue
   echo "$kind	$(h "$(kb "$p")")	$label	$path"
 done
 
-if docker info >/dev/null 2>&1; then
+# a frozen Docker daemon would hang the scan, so cap the probe at 10 s
+if perl -e 'alarm 10; exec @ARGV' docker info >/dev/null 2>&1; then
   echo; echo "## Docker"; docker system df
 fi
 
@@ -61,7 +50,9 @@ echo
 echo "## Growth since last scan (top-level dirs ≥1G that grew ≥1G, or are new; node_modules excluded)"
 snap="$STATE/snapshot-$(date +%Y%m%d).tsv"
 prev=$(ls "$STATE"/snapshot-*.tsv 2>/dev/null | grep -v "$snap" | tail -1)
-for d in "$HOME"/* "$HOME"/.[!.]* "$HOME"/Library/* "$HOME"/Library/Caches/* "$HOME"/Library/Developer/* "$HOME"/Coding/* "$HOME"/Coding/*/*; do
+# DISK_CLEANUP_PROJECT_ROOT: folder that holds your code checkouts, scanned two levels deep
+PROJ="${DISK_CLEANUP_PROJECT_ROOT:-$HOME/Coding}"
+for d in "$HOME"/* "$HOME"/.[!.]* "$HOME"/Library/* "$HOME"/Library/Caches/* "$HOME"/Library/Developer/* "$PROJ"/* "$PROJ"/*/*; do
   # pnpm node_modules are APFS clones of the store; du counts each copy in full.
   [ -d "$d" ] && [ ! -L "$d" ] && printf "%s\t%s\n" "$(du -sk -I node_modules "$d" 2>/dev/null | cut -f1)" "$d"
 done > "$snap"

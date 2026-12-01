@@ -5,7 +5,7 @@ description: Weekly disk-space analysis and cleanup for a developer Mac. Use whe
 
 # disk-cleanup
 
-Weekly routine for macOS. Analysis is read-only. Nothing is deleted without the user's pick.
+Weekly routine for macOS only. `DISK_CLEANUP_PROJECT_ROOT` (default `~/Coding`) sets the code folder scanned for growth. Analysis is read-only. Nothing is deleted without the user's pick.
 
 ## Files
 
@@ -15,15 +15,15 @@ Paths below are relative to this skill's directory.
 |---|---|
 | `scripts/scan.sh` | read-only report: free space, Claude scratchpads, hotspots, Docker, growth vs last scan |
 | `scripts/clean.sh` | deletes what is named: `tmp`, `caches`, or a hotspot label |
-| `hotspots.tsv` | the points of interest — `cache` (offered), `watch` (reported), `keep` (never touched) |
-| `~/.local/state/disk-cleanup/` | weekly size snapshots + `history.log` (free space before/after each run) |
+| `hotspots.tsv` | the points of interest — `cache` (offered), `watch` (reported), `keep` (never touched). `DISK_CLEANUP_HOTSPOTS` points at a personal copy |
+| `~/.local/state/disk-cleanup/` (`DISK_CLEANUP_STATE`) | weekly size snapshots + `history.log` (free space before/after each run) |
 
 ## Procedure
 
 1. **Scan.** `bash <skill-dir>/scripts/scan.sh` with a 600000 ms timeout; it walks `$HOME` and takes minutes.
 2. **Present** one table: item · size · risk. Group as scratchpads / caches / watch / growth. Name every `keep` item and every dirty worktree you are leaving alone.
 3. **Ask** with `AskUserQuestion`, multiSelect, one option per group.
-4. **Clean** with `bash <skill-dir>/scripts/clean.sh tmp caches "<label>"…`.
+4. **Clean** with `bash <skill-dir>/scripts/clean.sh tmp caches "<label>"…`. Add `--dry-run` first to list what would go.
 5. **Learn.** If the growth section shows a new directory over ~2G that will come back (a cache, a build output), add it to `hotspots.tsv` and tell the user. A thing the user wants kept goes in as `keep` with the reason in the label.
 6. **Report** free space before → after.
 

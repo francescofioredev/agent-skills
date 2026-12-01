@@ -1,65 +1,156 @@
 # disk-cleanup
 
-A weekly disk check for a developer Mac. It reports where space went, proposes what can go, and deletes only what you pick. Analysis is read-only.
+A disk check for a developer Mac. It reports where space went, proposes what can go, and deletes only what you pick. The scan is read-only.
 
-```bash
-npx skills add francescofioredev/agent-skills --skill disk-cleanup -g
-```
+It is for people who use Claude Code (or another coding agent) on macOS and keep running out of disk to package caches, Xcode data, Docker and old agent scratch folders.
 
 ## Why use it
 
-`du` tells you sizes, not what is safe to delete. CleanMyMac-style apps don't know that a Claude Code scratchpad from a closed session is disposable and a running one is not. `docker system prune` on its own removes whatever Docker thinks is unused.
+`du` tells you sizes, not what is safe to delete. Cleaner apps don't know that a Claude Code scratchpad from a closed session is disposable and a running one is not. `docker system prune` on its own removes whatever Docker thinks is unused.
 
-This skill keeps a list of known developer hotspots (`hotspots.tsv`) with a kind per line, skips running sessions and dirty worktrees, compares against last week's snapshot to show what grew, and deletes only what you pick. A plain prompt ("what is using my disk?") can find the same big folders, but it has to rediscover the hotspots and the safety rules every time.
+This skill keeps a list of known developer hotspots (`hotspots.tsv`) with a kind per line, skips running sessions and dirty worktrees, compares against the previous snapshot to show what grew, and deletes only what you pick. A plain prompt ("what is using my disk?") can find the same big folders, but it has to rediscover the hotspots and the safety rules every time.
 
 ## When not to use it
 
-- **Docker is frozen.** The scan runs `docker info` with no timeout. In one session a frozen Docker hung the scan for 54 minutes. Quit Docker Desktop first, or skip the scan and clean by hand.
-- **Unattended mode cannot empty the quarantine.** Auto mode blocks the expire command, so the space stays used until you run it.
+- **Linux or Windows.** macOS only. The scripts use macOS paths (`/System/Volumes/Data`, `~/Library`) and BSD `date` and `find`.
+- **Docker is frozen.** The scan gives the Docker probe 10 seconds and then skips it. Before that cap existed, a frozen Docker hung one scan for 54 minutes.
 - **The disk is nearly full.** A scan walks `$HOME` and needs working room. At 615 MB free, caches and old scratchpads came first and Docker had to wait.
-- **You need macOS-protected data.** The scan cannot read folders behind privacy controls (TCC), so totals can fall short of `df`.
-- The free-space figure reads the data volume (`/System/Volumes/Data`). An earlier ad hoc answer read the system volume and undercounted by a wide margin.
+- **You need data behind macOS privacy controls (TCC).** The scan cannot read those folders, so totals can fall short of `df`.
+- **You want a cloud-scheduled run.** `/schedule` runs in the cloud and cannot see your disk. Use launchd (below).
 
-## In practice
+## Requirements
 
-- **Weekly scheduled run, Oct 2026.** Free space 102.7 GB to 104.7 GB. 2.9 GB stayed in quarantine because unattended mode may not delete.
-- **Full disk on a developer laptop, Oct 2026.** 615 MB free at the start. Caches, 50 old scratchpads and 28 clean worktrees freed 9.2 GB; a Docker prune later freed 16 GB inside Docker.
-- **Manual follow-up, Oct 2026.** A first estimate of about 24 GB was wrong; the redo found about 70 GB. Deleting 72 worktrees, Xcode DerivedData (34 GB), a VM image (11 GB) and a simulator runtime (29 GB) took free space from 33 GB to 93 GB.
-- **On demand, Nov 2026.** Free 20.6 GB to 41 GB (+20.4 GB), plus 4.1 GB from Docker. The quarantine and a 9.5 GB browser cache were left for the user.
+- macOS and bash (the system bash is enough).
+- `perl` (ships with macOS) for the Docker time cap.
+- Optional: Docker, `brew`, `go`, `uv`, `pnpm`, `xcrun`. A hotspot whose tool is missing is skipped or prints one error line.
+- To run it as a skill: Claude Code. The scripts also run on their own.
 
-## When it triggers
+## Install
 
-"Disk full", "free up space", "clean the disk", `/disk-cleanup`, and the Italian "pulisci il disco", "libera spazio", "disco pieno". It is also meant for a scheduled weekly run.
+Project scope, for Claude Code:
+
+```bash
+npx skills add francescofioredev/agent-skills --skill disk-cleanup -a claude-code
+```
+
+This copies the skill to `.claude/skills/disk-cleanup/` in the current folder. Without `-a`, the CLI asks which agents to install for; add `-y` to skip its confirmation prompts. It also writes a `skills-lock.json` in the folder, which you can commit or ignore. Without `-g` the skill is only available in that project.
+
+Global, so it works in every project:
+
+```bash
+npx skills add francescofioredev/agent-skills --skill disk-cleanup -g -a claude-code
+```
+
+## Use it
+
+Ask Claude Code: `/disk-cleanup`, or "my disk is full, free up space".
+
+1. The agent runs `scripts/scan.sh` (minutes, because it walks `$HOME`).
+2. It shows one table: item, size, risk, grouped as scratchpads, caches, watch items and growth.
+3. You pick what to clean.
+4. It runs `scripts/clean.sh tmp caches "<label>"` for your picks (`tmp` = closed scratchpads; `caches` = every `cache` line in `hotspots.tsv`; any other argument names one hotspot, e.g. `"Homebrew cache"`) and reports free space before and after.
+
+First scan: there is no snapshot yet, so the growth section lists the 15 biggest top-level folders and saves a baseline. From the second scan on it lists what grew by 1 GB or more.
+
+### Run the scripts without an agent
+
+```bash
+bash .claude/skills/disk-cleanup/scripts/scan.sh
+bash .claude/skills/disk-cleanup/scripts/clean.sh --dry-run tmp caches
+bash .claude/skills/disk-cleanup/scripts/clean.sh tmp caches
+```
+
+`--dry-run` prints what would be removed and deletes nothing. Run it before the real thing.
 
 ## What it scans
 
 - **Free space** on the data volume.
 - **Claude Code scratchpads** under `/private/tmp/claude-<uid>`. Sessions that are still running (`--resume=<id>` in `ps`) or changed in the last 3 hours are never touched. Dirty git worktrees inside them are skipped.
-- **Hotspots** from `hotspots.tsv`: npm, pnpm, uv, pip, Go, Homebrew, Xcode, SwiftPM, Playwright, Docker and others.
-- **Docker** disk use, when the daemon is running.
-- **Growth since last week**: top-level folders of `~`, `~/Library` and `~/Coding` that grew by 1G or more, compared with the snapshot saved by the previous scan.
+- **Hotspots** from `hotspots.tsv`: npm, pnpm, uv, pip, Go, Homebrew, Xcode (including its module cache), SwiftPM, puppeteer, Playwright, Chrome and Docker. Each `cache` line is offered separately; the `caches` argument covers all of them, including ones the scan table lists only under their own name.
+- **Docker** disk use, when the daemon answers within 10 seconds. It shows as one `Docker VM disk` line under watch items; if Docker is off or slow, the line is missing.
+- **Growth** in top-level folders of `~`, `~/Library` and your project folder, compared with the snapshot from the previous scan.
 
-## Hotspot kinds
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DISK_CLEANUP_HOTSPOTS` | `hotspots.tsv` in the skill | Your own hotspot list. Use it so a skill update does not overwrite your edits. |
+| `DISK_CLEANUP_PROJECT_ROOT` | `~/Coding` | Folder with your code checkouts, scanned two levels deep for growth. |
+| `DISK_CLEANUP_STATE` | `~/.local/state/disk-cleanup` | Where snapshots and `history.log` live. |
+
+Hotspot lines are `kind<TAB>label<TAB>path<TAB>command`:
 
 | Kind | Behaviour |
 |---|---|
 | `cache` | Offered for cleanup; cleaned in unattended mode |
-| `watch` | Size reported; cleaned only when you name it |
+| `watch` | Size reported; cleaned only when you name its label |
 | `keep` | Never touched; put the reason in the label |
 
-Each line is `kind	label	path	command`. An empty command means `rm -rf` of the path; otherwise the command runs (for example `brew cleanup -s`, `go clean -cache`). Add your own lines: the skill also suggests new ones when a recurring folder over ~2G shows up in the growth report.
+An empty command means `rm -rf` of the path. Otherwise the command runs, for example `go clean -cache`. Use `-` as the path when the command needs none. Copy the shipped file, edit it, and point `DISK_CLEANUP_HOTSPOTS` at the copy:
 
-## Interactive run
+```bash
+cp .claude/skills/disk-cleanup/hotspots.tsv ~/my-hotspots.tsv
+export DISK_CLEANUP_HOTSPOTS=~/my-hotspots.tsv
+```
 
-1. `scan.sh` builds the report (it walks `$HOME`, so it takes minutes).
-2. The agent shows one table (item, size, risk) and asks what to clean.
-3. `clean.sh tmp caches "<label>"` deletes the chosen items.
-4. Free space before → after is reported and appended to `~/.local/state/disk-cleanup/history.log`.
+The skill also suggests new lines when a recurring folder over about 2 GB shows up in the growth report.
 
-## Unattended run
+## Unattended run (weekly)
 
-For a scheduled task: scan, clean closed scratchpads and `cache` hotspots only, never `watch`, `keep` or Docker, and end with a short report of what is left for you.
+Unattended mode cleans closed scratchpads and `cache` hotspots only. It never touches `watch`, `keep` or Docker.
 
-## Requirements
+Scheduled agent runs in the cloud cannot reach your disk, so schedule the scripts with launchd. Save this as `~/Library/LaunchAgents/local.disk-cleanup.plist`:
 
-macOS and bash. Docker is optional.
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.disk-cleanup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>S="$HOME/.claude/skills/disk-cleanup/scripts"; bash "$S/scan.sh" &amp;&amp; bash "$S/clean.sh" tmp caches</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/tmp/disk-cleanup.log</string>
+  <key>StandardErrorPath</key><string>/tmp/disk-cleanup.log</string>
+</dict>
+</plist>
+```
+
+This runs on Sundays at 10:00 against a global install. For a project install, change `S=` to the absolute path of that project's `.claude/skills/disk-cleanup/scripts`. Then:
+
+```bash
+launchctl load ~/Library/LaunchAgents/local.disk-cleanup.plist
+launchctl start local.disk-cleanup
+tail /tmp/disk-cleanup.log
+```
+
+The log holds the scan report and the free space before and after. Stop it with `launchctl unload ~/Library/LaunchAgents/local.disk-cleanup.plist`.
+
+## Troubleshooting
+
+- **The scan takes many minutes.** It walks `$HOME`. Give an agent a 600000 ms timeout for it, or run it yourself in a terminal.
+- **`no cleanable hotspot named: ...`.** The label must match the second column of `hotspots.tsv` exactly, and only `cache` and `watch` lines are cleanable.
+- **A hotspot prints an error line.** Its tool is not installed or not on `PATH` (common under launchd). Remove the line from your hotspot file or fix `PATH`.
+- **Totals differ from `df`.** See the TCC note above.
+
+## Results seen
+
+- Weekly run, Oct 2026: free space 102.7 GB to 104.7 GB.
+- Full disk on a developer laptop, Oct 2026: 615 MB free at the start. Caches, 50 old scratchpads and 28 clean worktrees freed 9.2 GB; a Docker prune later freed 16 GB inside Docker.
+- Manual follow-up, Oct 2026: deleting 72 worktrees, Xcode DerivedData (34 GB), a VM image (11 GB) and a simulator runtime (29 GB) took free space from 33 GB to 93 GB.
+
+## Update and uninstall
+
+```bash
+npx skills update disk-cleanup
+npx skills remove disk-cleanup
+```
+
+Add `-g` to both for a global install. Snapshots stay in `~/.local/state/disk-cleanup`; delete that folder to forget them.

@@ -14,7 +14,7 @@ Adapt sections to the specific app — this is a flexible guide, not a rigid for
 - Framework: mcp-use (TypeScript)
 - UI: React widgets via mcp-use/react
 - Scaffold: `npx create-mcp-use-app {kebab-name} --template mcp-apps`
-- Dev: `npm run dev` → Inspector at localhost:3000/inspector
+- Dev: `npm run dev` → Inspector at localhost:3000/mcp/inspector
 
 ## Architecture
 
