@@ -1,11 +1,7 @@
 {
   "name": "francesco-skills",
-  "owner": {
-    "name": "Francesco Fiore"
-  },
-  "metadata": {
-    "description": "Francesco Fiore agent skills, packaged as plugins."
-  },
+  "owner": { "name": "Francesco Fiore" },
+  "metadata": { "description": "Francesco Fiore agent skills, packaged as plugins." },
   "plugins": [
     {
       "name": "brand-studio",
@@ -13,9 +9,7 @@
       "description": "Brand identity toolkit: strategy, logo, colour, type, mockups, tokens and asset kit.",
       "version": "0.1.1",
       "strict": false,
-      "skills": [
-        "./skills/brand-identity"
-      ]
+      "skills": ["./skills/brand-identity"]
     },
     {
       "name": "system-one",
