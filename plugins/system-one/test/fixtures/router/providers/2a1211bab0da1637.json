@@ -1,0 +1,93 @@
+{
+  "request": {
+    "model": "jev-1.14.0",
+    "state": {
+      "tool": "pptx",
+      "description": "Use this skill any time a .pptx file is involved: creating slide decks, pitch decks or presentations, reading or editing existing slides, or turning content into slides."
+    },
+    "questions": {
+      "cat::code_and_repositories": {
+        "type": "noul",
+        "instructions": "Is the tool described in the state meant for this kind of work: Writing, reviewing, testing, running or debugging code; git, pull requests and CI."
+      },
+      "cat::web_and_visual_design": {
+        "type": "noul",
+        "instructions": "Is the tool described in the state meant for this kind of work: Designing or building web pages and user interfaces, brands, logos, diagrams or other visuals."
+      },
+      "cat::documents_and_office_files": {
+        "type": "noul",
+        "instructions": "Is the tool described in the state meant for this kind of work: Creating, reading or editing documents, slides, spreadsheets, PDFs or notes."
+      },
+      "cat::browser_and_desktop_control": {
+        "type": "noul",
+        "instructions": "Is the tool described in the state meant for this kind of work: Operating a web browser or desktop apps: navigating, clicking, filling forms, reading pages, screenshots."
+      },
+      "cat::issues_messaging_and_calendar": {
+        "type": "noul",
+        "instructions": "Is the tool described in the state meant for this kind of work: Work trackers, issues and projects, email, chat messages and calendars."
+      },
+      "cat::infrastructure_and_data": {
+        "type": "noul",
+        "instructions": "Is the tool described in the state meant for this kind of work: Servers, clusters, cloud services, deployments, domains and databases."
+      },
+      "cat::research_and_reference": {
+        "type": "noul",
+        "instructions": "Is the tool described in the state meant for this kind of work: Looking up documentation, searching the web or a knowledge base, researching a topic."
+      },
+      "cat::media_generation": {
+        "type": "noul",
+        "instructions": "Is the tool described in the state meant for this kind of work: Generating or editing images, video, audio or speech."
+      },
+      "cat::agents_and_ai_tooling": {
+        "type": "noul",
+        "instructions": "Is the tool described in the state meant for this kind of work: Agent workflows and orchestration, Claude configuration, skills, plugins, hooks and LLM APIs."
+      }
+    }
+  },
+  "response": {
+    "model": "jev-1.14.0",
+    "answers": {
+      "cat::code_and_repositories": {
+        "type": "noul",
+        "noul": 0.03
+      },
+      "cat::web_and_visual_design": {
+        "type": "noul",
+        "noul": 0.24
+      },
+      "cat::documents_and_office_files": {
+        "type": "noul",
+        "noul": 0.95
+      },
+      "cat::browser_and_desktop_control": {
+        "type": "noul",
+        "noul": 0.17
+      },
+      "cat::issues_messaging_and_calendar": {
+        "type": "noul",
+        "noul": 0.04
+      },
+      "cat::infrastructure_and_data": {
+        "type": "noul",
+        "noul": 0.03
+      },
+      "cat::research_and_reference": {
+        "type": "noul",
+        "noul": 0.05
+      },
+      "cat::media_generation": {
+        "type": "noul",
+        "noul": 0.06
+      },
+      "cat::agents_and_ai_tooling": {
+        "type": "noul",
+        "noul": 0.1
+      }
+    },
+    "usage": {
+      "input_tokens": 648,
+      "output_tokens": 201
+    }
+  },
+  "status": 200
+}

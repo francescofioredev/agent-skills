@@ -6,23 +6,38 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, frontmatter } from '../../bin/build-roster.mjs';
-import { hintText, oneLine, pass1Questions, pass2Questions, shuffle, skipReason, suggest, usable } from '../../lib/questions/router.mjs';
+import { buildFor, frontmatter } from '../../scripts/build-roster.mjs';
+import {
+  categorize,
+  categoryQuestions,
+  entryKey,
+  hintText,
+  oneLine,
+  pass1Questions,
+  pass2Questions,
+  preferServer,
+  shuffle,
+  skipReason,
+  suggest,
+  usable,
+  wrappedServer,
+} from '../../lib/questions/router.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, '../fixtures/router');
 const hook = join(here, '../../hooks/router.mjs');
 const roster = JSON.parse(readFileSync(join(fixtures, 'roster.json'), 'utf8'));
+const categorized = JSON.parse(readFileSync(join(fixtures, 'roster-categorized.json'), 'utf8'));
 const tmp = (p) => realpathSync(mkdtempSync(join(tmpdir(), p)));
 
 const PICK = 'Turn these quarterly sales numbers into a short pptx deck with one chart per region';
 const NONE = 'Explain in plain words why the sky looks blue at noon but red at sunset';
 const FAIL = 'Draft the migration plan for moving the billing worker to the new queue';
 
-function run(prompt, { seed = true, env = {} } = {}) {
+function run(prompt, { seed = true, env = {}, list = roster } = {}) {
   const data = tmp('so-router-');
   const cwd = tmp('so-cwd-');
-  if (seed) writeFileSync(join(data, 'roster.json'), JSON.stringify({ [cwd]: roster, _built: { [cwd]: new Date().toISOString() } }));
+  if (seed) writeFileSync(join(data, 'roster.json'), JSON.stringify({ [cwd]: list, _built: { [cwd]: new Date().toISOString() } }));
   const e = {
     ...process.env,
     SYSTEM_ONE_DATA: data,
@@ -158,4 +173,76 @@ test('live: a missing roster fails open and spawns a refresh', async () => {
   assert.ok(await waitFor(join(r.data, 'roster.json')), 'refresh child wrote roster.json');
   const built = JSON.parse(readFileSync(join(r.data, 'roster.json'), 'utf8'));
   assert.ok(Array.isArray(built[r.cwd]));
+});
+
+test('category question: one choice with a general option, no gates of its own', () => {
+  const q = categoryQuestions();
+  assert.deepEqual(Object.keys(q), ['category']);
+  assert.ok('general_conversation' in q.category.criteria);
+});
+
+test('wrappedServer needs a namespace, mcp__ prefix or tool name, not a product mention', () => {
+  const linear = categorized.find((e) => e.name === 'mcp:claude_ai_Linear');
+  const figma = { name: 'mcp:plugin_figma_figma', kind: 'mcp', description: 'MCP server plugin_figma_figma.' };
+  const byNs = { name: 'figma:figma-use', kind: 'skill', description: 'Load before every write call.' };
+  const byPrefix = { name: 'issue-triage', kind: 'skill', description: 'Read before the first mcp__claude_ai_Linear__* call.' };
+  const byTool = { name: 'tracker', kind: 'skill', description: 'Wraps list_issues and save_comment for weekly reports.' };
+  const mention = { name: 'planner', kind: 'skill', description: 'Plans waves and tracks them in Linear.' };
+  assert.equal(wrappedServer(byNs, [linear, figma]), 'mcp:plugin_figma_figma');
+  assert.equal(wrappedServer(byPrefix, [linear]), 'mcp:claude_ai_Linear');
+  assert.equal(wrappedServer(byTool, [linear]), 'mcp:claude_ai_Linear');
+  assert.equal(wrappedServer(mention, [linear, figma]), null);
+  assert.equal(wrappedServer(linear, [linear]), null);
+  assert.deepEqual(preferServer(['issue-triage', 'xlsx'], [byPrefix, linear, roster[1]]), ['mcp:claude_ai_Linear', 'issue-triage', 'xlsx']);
+  assert.deepEqual(preferServer(['issue-triage'], [byPrefix, roster[1]]), ['issue-triage']);
+});
+
+test('categorize asks once per new entry and reuses the cache', async () => {
+  const saved = { ...process.env };
+  Object.assign(process.env, { SYSTEM_ONE_TRANSPORT: 'replay', SYSTEM_ONE_FIXTURES: join(fixtures, 'providers'), SYSTEM_ONE_DATA: tmp('so-cat-') });
+  try {
+    const pptx = () => [structuredClone(roster.find((e) => e.name === 'pptx'))];
+    const cache = {};
+    const a = pptx();
+    const r1 = await categorize(a, { cache });
+    assert.equal(r1.asked, 1);
+    assert.deepEqual(a[0].categories, ['documents_and_office_files']);
+    assert.deepEqual(cache[entryKey(a[0])], ['documents_and_office_files']);
+    const b = pptx();
+    const r2 = await categorize(b, { cache });
+    assert.equal(r2.asked, 0);
+    assert.deepEqual(b[0].categories, ['documents_and_office_files']);
+    const c = [{ name: 'unrecorded', description: 'No fixture for this one.' }];
+    await categorize(c, { cache });
+    assert.equal(c[0].categories, undefined);
+    assert.ok(!(entryKey(c[0]) in cache));
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
+});
+
+test('live, categorized roster: the category is logged, the whole roster is ranked', () => {
+  const r = run(PICK, { list: categorized });
+  assert.equal(r.status, 0);
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /pptx/);
+  const l = r.lines.at(-1);
+  assert.deepEqual(l.would.picks, ['pptx']);
+  assert.equal(Object.keys(l.would.probs.category)[0], 'documents_and_office_files');
+  assert.equal(l.would.probs.pool, undefined);
+});
+
+test('live, categorized roster: a general prompt stops after one call', () => {
+  const r = run(NONE, { list: categorized });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.deepEqual(r.lines.at(-1).would.picks, []);
+  assert.equal(r.lines.at(-1).would.probs.top, undefined);
+});
+
+test('live, categorized roster: a provider error fails open', () => {
+  const r = run(FAIL, { list: categorized });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.ok(r.lines.at(-1).error);
 });

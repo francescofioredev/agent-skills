@@ -4,7 +4,9 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { dataDir } from '../lib/config.mjs';
+import { allow } from '../lib/budget.mjs';
+import { dataDir, mode } from '../lib/config.mjs';
+import { categorize } from '../lib/questions/router.mjs';
 
 const FRONTMATTER_BYTES = 16384;
 const TRANSCRIPTS = 8;
@@ -208,23 +210,40 @@ export function buildFor(cwd) {
   return entries.filter((e) => !seen.has(e.name) && seen.add(e.name));
 }
 
-export function writeRoster(cwds, file = rosterFile()) {
+export const categoriesFile = (file) => join(dirname(file), 'roster-categories.json');
+
+function writeAtomic(file, obj) {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(obj)}\n`);
+  renameSync(tmp, file);
+}
+
+// Categories come from a cache keyed by name and description; only new entries cost a call.
+export async function writeRoster(cwds, file = rosterFile(), { classify = mode('router') !== 'off' } = {}) {
   const cur = readJson(file) || {};
   const built = cur._built || {};
-  for (const cwd of cwds) {
-    const key = resolve(cwd);
-    cur[key] = buildFor(key);
+  const fresh = {};
+  for (const cwd of cwds) fresh[resolve(cwd)] = buildFor(resolve(cwd));
+  if (classify) {
+    const cacheFile = categoriesFile(file);
+    const cache = readJson(cacheFile) || {};
+    const before = Object.keys(cache).length;
+    try {
+      await categorize(Object.values(fresh).flat(), { cache, allow: () => allow('router') });
+    } catch {}
+    if (Object.keys(cache).length !== before) writeAtomic(cacheFile, cache);
+  }
+  for (const [key, entries] of Object.entries(fresh)) {
+    cur[key] = entries;
     built[key] = new Date().toISOString();
   }
   cur._built = built;
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(cur)}\n`);
-  renameSync(tmp, file);
+  writeAtomic(file, cur);
   return cur;
 }
 
-function main(argv) {
+async function main(argv) {
   const cwds = [];
   let out = rosterFile();
   for (let i = 0; i < argv.length; i++) {
@@ -236,8 +255,8 @@ function main(argv) {
     }
   }
   if (!cwds.length) cwds.push(process.cwd());
-  const r = writeRoster(cwds, out);
+  const r = await writeRoster(cwds, out);
   for (const c of cwds) console.log(`${r[resolve(c)].length} entries for ${resolve(c)}`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main(process.argv.slice(2));
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) await main(process.argv.slice(2));

@@ -49,34 +49,39 @@ Without Cloudflare credentials, `extract`, `judge` on images, `compare_screens` 
 
 On each `UserPromptSubmit`, the router asks Jev which skill or MCP server fits the prompt. In live mode it only adds a one-line `<skill_relevance>` hint as `additionalContext`. It never loads or invokes anything for Claude.
 
-It works in two passes, ported from the TypeSafe `skill_suggestion` cookbook:
+It works in passes, ported from the TypeSafe `skill_suggestion` cookbook, with a logged category question:
 
 - **Skip.** Some prompts are skipped with no provider call: empty prompts, slash commands, machine payloads, and prompts under 4 words.
-- **Pass 1.** One Choice over the whole roster in shuffled order, plus Noul gates.
+- **Gates and category.** The Noul gates, plus one Choice over 9 work categories and `general_conversation` when the roster is categorized. The category is logged only; it does not narrow the roster.
   - The `action` gate is the mean of three Nouls: acts on the user's system, follows a documented procedure, and prose does not suffice.
   - The `named` gate is one Noul: does the prompt name a specific tool or method.
-  - Pass 2 runs only if `action` is at least 0.3 or `named` is at least 0.5.
+  - The next passes run only if `action` is at least 0.3 or `named` is at least 0.5.
+- **Pass 1.** One Choice over the whole roster in shuffled order, asked in the same call as the gates and the category.
 - **Pass 2.** A Choice over the top 3 plus a reject-all `none_of_these`, with one `fits` Noul per candidate. The winner is picked only if its `fits` is at least 0.5. Other candidates at or above 0.5 follow it, up to 3.
+- **Server first.** If the top pick is a skill that wraps an MCP server among the 3 candidates, the server moves to the front. A skill wraps a server when it shares the server's plugin namespace, names its `mcp__<server>__` tools, or names one of its tools. A plain mention of the product name does not count.
 
 Each line of `shadow/router.jsonl` carries `would` with these fields:
 
 - `action`: `inject` or `none`. A skipped prompt carries `skip` instead of picks.
 - `picks`: the chosen roster names, best first. MCP servers appear as `mcp:<server>`.
-- `probs`: the `action` and `named` gates, the pass-1 `top` 3, the pass-2 `fits` per candidate, and `none`.
+- `probs`: the `action` and `named` gates, the top 2 `category` answers, the pass-1 `top` 3, the pass-2 `fits` per candidate, and `none`. `before_server` holds the picks before a server reorder, when one happened.
 - `unsettled`: true when the best `fits` is between 0.5 and 0.7.
 - `hint`: the line live mode would inject.
 
 `applied` is set only in live mode.
 
-**Roster.** The roster is keyed by cwd and cached in `<data>/roster.json`. It holds skills (project, user, synced and enabled plugins) and one entry per MCP server (from `.claude.json`, `.mcp.json` and plugins). Servers are described by tool names seen in recent transcripts. The build reads only frontmatter, config and tool names, never skill bodies or secrets. When an entry is older than 24 h or missing, the hook rebuilds it in a detached child, never inline. To rebuild by hand, run `node plugins/system-one/bin/build-roster.mjs --cwd <dir>`, which takes a repeatable `--cwd` and an optional `--out`.
+**Roster.** The roster is keyed by cwd and cached in `<data>/roster.json`. It holds skills (project, user, synced and enabled plugins) and one entry per MCP server (from `.claude.json`, `.mcp.json` and plugins). Servers are described by tool names seen in recent transcripts. Each entry carries its `categories`, asked of Jev once per entry at build time and cached by name and description in `<data>/roster-categories.json`; the router mode `off` skips it. The build reads only frontmatter, config and tool names, never skill bodies or secrets. When an entry is older than 24 h or missing, the hook rebuilds it in a detached child, never inline. To rebuild by hand, run `node plugins/system-one/scripts/build-roster.mjs --cwd <dir>`, which takes a repeatable `--cwd` and an optional `--out`.
 
 **Score.** Measured on the private router dataset (1518 prompts, 106 with a gold skill or server in the roster) with `eval/score-router.mjs`:
 
-| | top-1 | top-3 | wrong load | needless load | p50 / p95 | cost |
+| fits ≥ 0.5 | top-1 | top-3 | wrong load | needless load | p50 / p95 | cost |
 |---|---|---|---|---|---|---|
-| fits ≥ 0.5 (shipped) | 0.16 | 0.21 | 0.84 | 0.28 | 351 / 397 ms | $0.023 per 100 prompts |
+| cookbook passes | 0.16 | 0.21 | 0.84 | 0.28 | 351 / 397 ms | $0.023 per 100 prompts |
+| + server first | 0.19 | 0.21 | 0.81 | 0.28 | 351 / 397 ms | $0.023 per 100 prompts |
+| + category narrowing (not shipped) | 0.16 | 0.18 | 0.84 | 0.26 | 535 / 649 ms | $0.022 per 100 prompts |
+| shipped, 400-prompt sample | 0.20 | 0.22 | 0.80 | 0.32 | 370 / 472 ms | $0.024 per 100 prompts |
 
-With the cookbook default of fits ≥ 0.3, top-1 is 0.17 but the needless load is 0.48. The 0.5 threshold was chosen on this same set, so it is likely overfit. Recall is low because sibling entries compete: a skill and the MCP server it wraps, and broad skills such as `orchestrate`. Keep the router in shadow until the score improves.
+Top-1, top-3 and wrong load are over the 106 covered prompts; needless load is over the others. The first three rows cover all 1518 prompts. The shipped row is a live run on 400 of them: all 106 covered prompts and 294 others. On those same 400 prompts, server first without the category question scores 0.19 / 0.21 / 0.81 / 0.30, so asking the category in pass 1 moves the picks little. Server first reorders 54 prompts and adds no call. Narrowing the roster to the top category lost the gold entry on 27 of the 42 covered prompts it narrowed, so the category is logged only. With the cookbook default of fits ≥ 0.3, top-1 is 0.17 but the needless load is 0.48. The 0.5 threshold was chosen on this same set, so it is likely overfit. Keep the router in shadow.
 
 ## Guards
 

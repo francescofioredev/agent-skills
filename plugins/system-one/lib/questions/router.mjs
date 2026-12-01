@@ -6,11 +6,25 @@ export const SHORTLIST = 3;
 export const ACTION_THRESHOLD = 0.3;
 export const NAMED_THRESHOLD = 0.5;
 export const FITS_THRESHOLD = 0.5;
+export const CATEGORY_THRESHOLD = 0.5;
 export const SETTLED = 0.7;
 export const MAX_OPTIONS = 255;
 export const PROMPT_CHARS = 4000;
 export const MIN_WORDS = 4;
 export const NONE = 'none_of_these';
+export const GENERAL = 'general_conversation';
+
+export const CATEGORIES = {
+  code_and_repositories: 'Writing, reviewing, testing, running or debugging code; git, pull requests and CI.',
+  web_and_visual_design: 'Designing or building web pages and user interfaces, brands, logos, diagrams or other visuals.',
+  documents_and_office_files: 'Creating, reading or editing documents, slides, spreadsheets, PDFs or notes.',
+  browser_and_desktop_control: 'Operating a web browser or desktop apps: navigating, clicking, filling forms, reading pages, screenshots.',
+  issues_messaging_and_calendar: 'Work trackers, issues and projects, email, chat messages and calendars.',
+  infrastructure_and_data: 'Servers, clusters, cloud services, deployments, domains and databases.',
+  research_and_reference: 'Looking up documentation, searching the web or a knowledge base, researching a topic.',
+  media_generation: 'Generating or editing images, video, audio or speech.',
+  agents_and_ai_tooling: 'Agent workflows and orchestration, Claude configuration, skills, plugins, hooks and LLM APIs.',
+};
 
 const GATES = {
   'gate::acts_on_user_system':
@@ -73,6 +87,12 @@ export function usable(roster) {
 
 const describe = (e) => e.description_full || e.description || e.name;
 
+function gateQuestions() {
+  const q = { named: { type: 'noul', instructions: NAMED } };
+  for (const [k, instructions] of Object.entries(GATES)) q[k] = { type: 'noul', instructions };
+  return q;
+}
+
 export function pass1Questions(roster, seed) {
   const criteria = {};
   for (const e of shuffle(roster, seed)) criteria[e.name] = oneLine(describe(e)) || e.name;
@@ -82,9 +102,26 @@ export function pass1Questions(roster, seed) {
       instructions: "Which of these skills, if any, is the right one to load to help with the user's latest request?",
       criteria,
     },
-    named: { type: 'noul', instructions: NAMED },
   };
-  for (const [k, instructions] of Object.entries(GATES)) q[k] = { type: 'noul', instructions };
+  return { ...q, ...gateQuestions() };
+}
+
+export function categoryQuestions() {
+  return {
+    category: {
+      type: 'choice',
+      instructions: "Which kind of work is the user's latest request about?",
+      criteria: { ...CATEGORIES, [GENERAL]: 'A general question, explanation, advice or conversation that needs no specific tool or service.' },
+    },
+  };
+}
+
+// Build time, one call per roster entry: a Noul per category, since an entry can serve several.
+export function entryQuestions() {
+  const q = {};
+  for (const [k, d] of Object.entries(CATEGORIES)) {
+    q[`cat::${k}`] = { type: 'noul', instructions: `Is the tool described in the state meant for this kind of work: ${d}` };
+  }
   return q;
 }
 
@@ -121,7 +158,74 @@ export function gates(answers) {
   return { action: vals.reduce((s, v) => s + v, 0) / vals.length, named: noul(answers.named) };
 }
 
-// Two cookbook passes over the roster. Never throws; a provider failure comes back as `error` with no picks.
+export const entryKey = (e) => createHash('sha256').update(`${e.name}\n${e.description || ''}`).digest('hex').slice(0, 16);
+
+// Fills `categories` on each entry from the cache or one Jev call; a failed call leaves the entry uncategorized and uncached.
+export async function categorize(entries, { cache = {}, allow = () => true, feature = 'router', concurrency = 4, timeoutMs = 4000 } = {}) {
+  const groups = new Map();
+  for (const e of entries) {
+    const key = entryKey(e);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
+  const todo = [...groups.keys()].filter((k) => !Array.isArray(cache[k]));
+  let usd = 0;
+  let next = 0;
+  const work = async () => {
+    while (next < todo.length && allow()) {
+      const key = todo[next++];
+      const e = groups.get(key)[0];
+      const r = await ask({ state: { tool: e.name, description: describe(e) }, questions: entryQuestions(), feature, sessionId: null, timeoutMs });
+      if (!r.ok) continue;
+      usd += r.usd || 0;
+      cache[key] = Object.keys(CATEGORIES).filter((k) => noul(r.answers[`cat::${k}`]) >= CATEGORY_THRESHOLD);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, todo.length) }, work));
+  for (const [key, list] of groups) if (Array.isArray(cache[key])) for (const e of list) e.categories = cache[key];
+  return { cache, usd, asked: todo.length };
+}
+
+const words = (s) => ` ${String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+
+const isServer = (e) => e?.kind === 'mcp' || String(e?.name).startsWith('mcp:');
+const serverBase = (raw) => raw.replace(/^claude_ai_/, '').replace(/^plugin_[^_]+_/, '');
+const flat = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// The server's distinctive tool names, normalized for whole-word matching.
+export function serverTerms(e) {
+  if (!isServer(e)) return [];
+  const tools = /Tools: ([^]*?)\.?$/.exec(String(e.description || ''))?.[1] || '';
+  return tools.split(/,\s*/).filter((t) => /[_-]/.test(t) && t.length >= 8).map(words);
+}
+
+// The MCP server a skill wraps: same plugin namespace, `mcp__<server>__` tools, or a server tool by name.
+// A bare mention of the server's product name is not wrapping.
+export function wrappedServer(skill, roster) {
+  if (!skill || isServer(skill)) return null;
+  const ns = String(skill.name).includes(':') ? flat(String(skill.name).split(':')[0]) : '';
+  const desc = String(skill.description || '');
+  const text = words(desc);
+  for (const e of roster) {
+    if (!isServer(e)) continue;
+    const raw = String(e.name).replace(/^mcp:/, '');
+    if (ns && ns.length >= 4 && ns === flat(serverBase(raw))) return e.name;
+    if (desc.toLowerCase().includes(`mcp__${raw.toLowerCase()}__`)) return e.name;
+    if (serverTerms(e).some((t) => text.includes(t))) return e.name;
+  }
+  return null;
+}
+
+// Ranks a wrapped server ahead of the skill that wraps it when both are among the candidates.
+export function preferServer(picks, cands) {
+  if (!picks.length) return picks;
+  const skill = cands.find((e) => e.name === picks[0]);
+  const server = wrappedServer(skill, cands);
+  if (!server) return picks;
+  return [server, ...picks.filter((p) => p !== server)].slice(0, SHORTLIST);
+}
+
+// The two cookbook passes; a categorized roster adds a logged category question to pass 1. Never throws; a provider failure comes back as `error` with no picks.
 export async function suggest({ prompt, roster, sessionId = null, feature = 'router', budget = () => true, timeoutMs = 1500 }) {
   const out = { picks: [], probs: {}, unsettled: false, hint: null, usd: 0, error: null };
   const skip = skipReason(prompt);
@@ -131,22 +235,30 @@ export async function suggest({ prompt, roster, sessionId = null, feature = 'rou
   const request = String(prompt ?? '').slice(0, PROMPT_CHARS);
   const seed = createHash('sha256').update(request).digest('hex').slice(0, 16);
   const state = { request, recent_context: '' };
+  const call = (questions) => ask({ state, questions, feature, sessionId, timeoutMs });
+  const categorized = list.some((e) => Array.isArray(e.categories));
 
-  const p1 = await ask({ state, questions: pass1Questions(list, seed), feature, sessionId, timeoutMs });
+  const p1 = await call(categorized ? { ...pass1Questions(list, seed), ...categoryQuestions() } : pass1Questions(list, seed));
   if (!p1.ok) return { ...out, error: p1.error };
   out.usd += p1.usd || 0;
   const g = gates(p1.answers);
+  out.probs = { action: r3(g.action), named: r3(g.named) };
+  if (categorized) {
+    const cd = p1.answers.category?.probabilities || {};
+    out.probs.category = Object.fromEntries(Object.entries(cd).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => [k, r3(Number(v) || 0)]));
+  }
+  if (g.action < ACTION_THRESHOLD && g.named < NAMED_THRESHOLD) return out;
+  if (!budget()) return { ...out, error: 'budget' };
+
   const dist = p1.answers.which?.probabilities || {};
   const ranked = list
     .map((e) => ({ e, p: Number(dist[e.name]) || 0 }))
     .sort((a, b) => b.p - a.p || (a.e.name < b.e.name ? -1 : 1))
     .slice(0, SHORTLIST);
-  out.probs = { action: r3(g.action), named: r3(g.named), top: Object.fromEntries(ranked.map((x) => [x.e.name, r3(x.p)])) };
-  if (g.action < ACTION_THRESHOLD && g.named < NAMED_THRESHOLD) return out;
-  if (!budget()) return { ...out, error: 'budget' };
+  out.probs.top = Object.fromEntries(ranked.map((x) => [x.e.name, r3(x.p)]));
 
   const cands = ranked.map((x) => x.e);
-  const p2 = await ask({ state, questions: pass2Questions(cands, seed), feature, sessionId, timeoutMs });
+  const p2 = await call(pass2Questions(cands, seed));
   if (!p2.ok) return { ...out, error: p2.error };
   out.usd += p2.usd || 0;
   const fits = Object.fromEntries(cands.map((e) => [e.name, noul(p2.answers[`fits::${e.name}`])]));
@@ -160,7 +272,9 @@ export async function suggest({ prompt, roster, sessionId = null, feature = 'rou
     .filter(([k, v]) => k !== winner && v >= FITS_THRESHOLD)
     .sort((a, b) => b[1] - a[1])
     .map(([k]) => k);
-  out.picks = [winner, ...rest].slice(0, SHORTLIST);
+  const base = [winner, ...rest].slice(0, SHORTLIST);
+  out.picks = preferServer(base, cands);
+  if (out.picks[0] !== base[0]) out.probs.before_server = base;
   out.hint = hintText(out.picks);
   return out;
 }
