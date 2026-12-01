@@ -2,7 +2,7 @@
 
 A Claude Code plugin that puts small typed models next to Claude: Jev (TypeSafe) and the Cloudflare Workers AI models Clairic and Clef. It ships MCP tools Claude can call, and hooks that route prompts, trim tool output, check stops and help compaction. Every hook is off until you switch it on; in shadow it computes what it would do, logs it, and changes nothing.
 
-This page is the reference: how each part decides, what it was scored on, and how to measure it yourself. To install, get credentials, set options, see costs, switch hooks or uninstall, read the [plugin README](../plugins/system-one/README.md). Measured effect on real sessions: coming.
+This page is the reference: how each part decides, what it was scored on, and how to measure it yourself. To install, get credentials, set options, see costs, switch hooks or uninstall, read the [plugin README](../plugins/system-one/README.md). Measured effect on real sessions: [IMPACT.md](../plugins/system-one/IMPACT.md).
 
 `<data>` below is the plugin data dir Claude Code gives the plugin, `<config dir>/plugins/data/system-one-<marketplace>` (created at install; `system-one-inline` under `--plugin-dir`), else `SYSTEM_ONE_DATA`, else `~/.local/share/system-one/data`.
 

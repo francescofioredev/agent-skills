@@ -338,7 +338,7 @@ The `eval/` folder has scripts that mine your own Claude Code transcripts into d
 
 ## Impact
 
-Coming: the measured effect of system-one on real sessions will be published here.
+How system-one is measured, the baseline taken before v2 went live and the limits of both are in [IMPACT.md](IMPACT.md). Baseline over 40 sessions and 339 tasks: $10.10 per successful task [6.91, 13.78] at list prices, success rate 0.876 [0.834, 0.916]. A/B verdicts come from `eval/impact/report.mjs --ab router,trim`; a 24-task benchmark runs with `eval/impact/bench/bench.mjs`.
 
 ## Troubleshooting
 
