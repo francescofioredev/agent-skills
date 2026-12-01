@@ -1,4 +1,4 @@
-// Baselines for time-to-limit on Claude rate-limit windows, from ~/.claude/usage/rate-limits.jsonl rows.
+// Baselines for time-to-limit on Claude rate-limit windows, from usage recorder rows.
 const MIN_SPAN_S = 300;
 const WEEK_S = 7 * 86400;
 const sec = (ts) => (typeof ts === 'number' ? ts : Math.floor(Date.parse(ts) / 1000));
