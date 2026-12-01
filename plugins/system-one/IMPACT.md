@@ -44,6 +44,38 @@ Taken before the v2 hooks and tools went live: every session the retention windo
 
 Overall, subagents run 3.44 per task [1.20, 7.35] and cost $8.00 per task [5.36, 11.11]: most of the spend is in subagents, not the main thread. Labelling the 299 known tasks cost $0.008 in classifier calls.
 
+## Browser baseline
+
+Taken before the browser hooks went live: every Chrome session the retention window still held, up to 2026-12-01 16:38:34 UTC. 39 of the 182 sessions scanned called a Chrome tool, across 14 projects, mostly web projects (client sites, a platform monorepo) and a few tooling repos.
+
+| measure | value |
+|---|---|
+| Chrome tool calls | 4,082 (`computer` 2,892, `navigate` 357, `javascript_tool` 334) |
+| `computer` actions | `screenshot` 964, `wait` 674, `left_click` 637, `scroll` 282, `type` 122, `zoom` 112 |
+| Images returned | 1,328, mean 775 estimated tokens, 1.03M in all |
+| Images inside `browser_batch` results | 799 of 1,328 |
+| Images per session | median 13, p90 110, max 214 |
+| Image share of peak context | median 1.8%, mean 4.2%, p90 11.6%, max 33.6% |
+| Cost of images in the cache | $16.19 (reads $11.19, writes $4.99) of $3,909.80 session cost |
+| Image share of Chrome-session cost | 0.4% [0.2%, 0.7%] |
+| Highest single session | 9.8% (76 images in a wiki project) |
+| Clicks by coordinate / by `ref` | 579 / 95 |
+| Screenshots with `scale` below 1 | 898 of 1,076 |
+| `find` / `read_page` / `form_input` calls | 99 / 17 / 3 |
+
+Ceiling if each screenshot cost a quarter of today's tokens: $12.14 saved, 0.3% of Chrome-session cost. The 14 sessions with 30 or more images hold $13.40 of the $16.19.
+
+Method: an image costs its estimated tokens (long edge cut to 1568 px, then width × height ÷ 750, at most 1,600) at the cache-read rate of every later call in the same thread until the next compaction, plus one cache write at the next call. Streaming duplicates and forked files count once. The interval is a bootstrap over sessions (2,000 draws, seed 1). Costs are list price, so they are estimates; with 39 sessions the per-project rows are single digits and their intervals are wide.
+
+Rerun, outside the repo:
+
+```bash
+node plugins/system-one/eval/impact/report.mjs --browser --all-projects \
+  --to 2026-12-01T16:38:34Z --out <dir>/browser
+```
+
+Drop `--to`, or set `--from`, to measure a later window; pass `--projects-root <dir>` once per extra config dir. `--workspace "name=<cwd>"` limits the scan to one project, `--json` prints the aggregates.
+
 ## Reading the effect
 
 **Before/after.** Run the report on a window after go-live with the same workspaces and compare the intervals. Overlapping intervals mean no measurable change; with 40 sessions only a large effect will show.
