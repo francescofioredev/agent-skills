@@ -215,7 +215,7 @@ From these rows the full run was estimated at 180 runs, about $12.70 and 1.5 hou
 
 ### Full run (2026-12-02)
 
-10 tasks × 3 arms × 3 runs on sonnet and haiku: 180 runs, $0.50 budget per run, $13.50 cap. Spend: $10.45 of Claude usage, $0 of plugin calls, 87 minutes. Every run closed its tab. One haiku `off` run tried to leave its origin and the guard denied it. Intervals are 95% paired bootstrap over the 10 tasks.
+10 tasks × 3 arms × 3 runs on sonnet and haiku: 180 runs, $0.50 budget per run, $13.50 cap. Spend: $10.45 of Claude usage, $0 of plugin calls, 87 minutes. The runner reported every tab closed, but 142 run tabs and 86 blank tabs stayed open: its macOS check asks Chrome over AppleScript, which reached a headless Chrome another tool had started instead of the browser in use. One haiku `off` run tried to leave its origin and the guard denied it. Intervals are 95% paired bootstrap over the 10 tasks.
 
 | model | arm | success | $/run | turns | context tokens | screenshots | image tokens (est) | ref / coord clicks | wall s |
 |---|---|---|---|---|---|---|---|---|---|
