@@ -50,6 +50,7 @@ Without `-g` the skill goes into the current project. Without `-a claude-code` t
 | [disk-cleanup](docs/disk-cleanup.md) | Weekly disk check for a developer Mac: caches, closed Claude Code scratchpads, growth since last week. Proposes, then deletes only what you pick. Has an unattended mode for scheduled runs. | macOS, bash; optional tools per hotspot |
 | [browser-lean](docs/browser-lean.md) | Makes Claude drive Chrome by reading the page: accessibility tree and page text first, clicks and form fills by element reference, batched steps, screenshots only for visuals and at half scale. | Claude Code with Claude in Chrome |
 | [orchestrate](docs/orchestrate.md) | Runs multi-part work as an orchestrator over parallel subagent lanes: role agents, a git-backed state repo for claims and numbers, tiered questions, and a `lean` or `full` profile so review cost matches the stakes. | Claude Code, Python 3, git; a state repo made with `fleet init`; `gh` for PRs; Linear optional |
+| [codex-writer](docs/codex-writer.md) | Hands texts meant for people (emails, messages, site copy, posts) to the Codex CLI. Claude gathers the facts and writes a thin brief, Codex writes, Claude checks the facts and sends corrections back to Codex without touching its wording. | Codex CLI, logged in; bash |
 
 ## Plugins
 
