@@ -314,6 +314,7 @@ All scripts live in `scripts/` inside the skill folder. Run any of them alone.
 | Compare candidate fonts side by side | `node type-specimen.mjs <out-dir> --text "<brand name>" --fonts "A,B" [--files a.ttf] [--sizes 16,24,48,96,160] [--png]` | Node; network for Google Fonts; Chrome for `--png` |
 | Build a heavier or lighter weight | `python3 font-weight.py instance <regular> [<heavy>] [--t <0..1>] [--axis wght=650] --out <file> [--family "<Name>"]` (two masters, or one variable font) | Python 3, fontTools |
 | Check a built font against its parent | `python3 font-weight.py coverage <new> <parent> <out-dir> [--png]` | Python 3, fontTools; Chrome for `--png` |
+| Draw or fix a glyph, a ligature, a wordmark letter | A font editor that keeps OpenType layout (Fontra); see `type-build.md` section 6 | Browser or Fontra Pak |
 | Build a colour scale | `node palette.mjs scale <hue> <chroma>` or `scale --anchor <#hex>` | Node |
 | Check contrast | `node palette.mjs check <fg> <bg> [<fg> <bg> ...] [--no-fail]` | Node |
 | See how a colour sits against framework defaults | `node palette.mjs info <#hex>` | Node |
