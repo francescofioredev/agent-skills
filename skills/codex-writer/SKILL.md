@@ -40,6 +40,8 @@ Allowed in a brief: who writes, who reads, the purpose, the verified facts, and 
    - every fact is in the brief; nothing invented (names, numbers, dates, services, promises)
    - every "Must" is there, nothing from "Don't"
    - names spelled as in the sources
+   - ask: "What makes this obviously AI?" Quote the lines that give it away; in the correction note say only that they read as machine-written, never how to fix them
+   - ask: "Does it state a fact, name, number, date or citation that is not in the brief?" Any hit is a fix
 5. **Correct.** If a check fails, write a short correction note: what is wrong, quoting the line, and the right fact. Never a rewritten sentence, never style advice of Claude's own; the user's style feedback is passed on in their words. Run `codex-write.sh <note.md> <out.md> --resume <session>`. At most 3 rounds; then show the best version and list what is still off.
 6. **Deliver.** Show the text as Codex wrote it, then one line in the user's language: which Codex model wrote it, and whether the checks passed or what is still open.
 7. **Format.** Apply channel formatting only after the user approves the text, keeping the wording unchanged.

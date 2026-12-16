@@ -6,7 +6,7 @@ Makes Claude Code hand texts meant for people (emails, messages, site copy, post
 
 Some people prefer how GPT models write to how Claude writes. This skill keeps Claude for what it does well here (finding and checking facts, following procedure) and leaves the prose to Codex.
 
-The main rule is a thin brief: who writes, who reads, the purpose, the facts, and only hard constraints. In a side-by-side test of six briefs, detailed briefs (paragraph order, prescribed sentences, tone, word counts) made every model write the same AI-sounding email; thin briefs gave varied, more natural texts. Claude also never edits Codex's wording: fixes go back to Codex in the same session.
+The main rule is a thin brief: who writes, who reads, the purpose, the facts, and only hard constraints. In a side-by-side test of six briefs, detailed briefs (paragraph order, prescribed sentences, tone, word counts) made every model write the same AI-sounding email; thin briefs gave varied, more natural texts. Claude also never edits Codex's wording: fixes go back to Codex in the same session. The check also asks two audit questions of the draft ("What makes this obviously AI?", "Does it state a fact that is not in the brief?"), from [antislop-copywriting](https://github.com/miqdadbadjuber/anti-slop) (MIT).
 
 ## When not to use it
 
