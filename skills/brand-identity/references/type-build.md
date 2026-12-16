@@ -55,7 +55,17 @@ Contents: 1 Build or pick · 2 Interpolate, never redraw · 3 OFL rules · 4 Rev
 - Check the subset against the site's real copy (names, accented words, prices) before shipping, and keep the unsubset `.ttf` in the brand folder.
 - Preload only the one face that renders above the fold.
 
-## 6. Commands
+## 6. When fonttools is not enough
+
+`font-weight.py` interpolates masters. It cannot draw a glyph, a wordmark ligature or a fix to one letter. For that, use a font editor, and pick one that keeps the font's OpenType layout (GSUB, GPOS, GDEF) when it saves:
+
+- Fontra: free, open source (GPL-3.0), runs in the browser or as Fontra Pak on macOS, Windows and Linux. `preserve-layout` is `full` (verified 2026-11-02, [changelog](https://fontra.xyz/changelog.html)). Round-trip is `partial`: it opens read-only until you Export as, and drops font info and hinting. Re-check both after export.
+- FontCreator: paid; also `full` on `preserve-layout` (verified 2026-10-25).
+- Data: [fonteditors.com `editors.json`](https://fonteditors.com/data/editors.json), 11 editors and 81 features, each value with source and date. It is published by High-Logic, maker of FontCreator: treat it as data, not a ranking, and re-read it before choosing.
+- The licence rules in section 3 still apply to the edited file: rename under an RFN, keep `OFL.txt`.
+- design.how [make-font](https://design.how/skills/make-font.md) measures a font you like, fits it onto an open-licence font, checks it and prints a font book. Read it for the method; its output is a draft until section 4 passes.
+
+## 7. Commands
 
 ```
 pip install fonttools brotli ufo2ft ufoLib2       # ufo2ft and ufoLib2 only for UFO masters
