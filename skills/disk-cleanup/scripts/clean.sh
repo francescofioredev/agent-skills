@@ -5,20 +5,18 @@ DRY=0; [ "${1:-}" = --dry-run ] && { DRY=1; shift; }
 SKILL="$(cd "$(dirname "$0")/.." && pwd)"
 STATE="${DISK_CLEANUP_STATE:-$HOME/.local/state/disk-cleanup}"
 HOTSPOTS="${DISK_CLEANUP_HOTSPOTS:-$SKILL/hotspots.tsv}"
-TMPROOT="/private/tmp/claude-$(id -u)"
+. "$SKILL/scripts/live.sh"
 mkdir -p "$STATE"
 
 free_g() { df -k /System/Volumes/Data | tail -1 | awk '{printf "%.1f", $4/1048576}'; }
 before=$(free_g)
 
 clean_tmp() {
-  local RUN s id repos=""
-  RUN=$(ps -axo command | grep -o -- '--resume=[0-9a-f-]*' | cut -d= -f2 | grep . | sort -u | tr '\n' '|'); RUN=${RUN%|}
+  local s repos=""
+  load_live
   for s in "$TMPROOT"/*/*/; do
     [ -d "$s" ] || continue
-    id=$(basename "$s")
-    { [ -n "$RUN" ] && echo "$id" | grep -qE "$RUN"; } && continue
-    [ -n "$(find "$s" -maxdepth 3 -newermt '-3 hours' -print -quit 2>/dev/null)" ] && continue
+    is_live "$s" && continue
     dirty=0
     while read -r g; do
       w=$(dirname "$g")

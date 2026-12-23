@@ -70,7 +70,7 @@ What a real run cannot undo:
 ## What it scans
 
 - **Free space** on the data volume.
-- **Claude Code scratchpads** under `/private/tmp/claude-<uid>`. Sessions that are still running (`--resume=<id>` in `ps`) or changed in the last 3 hours are never touched. Dirty git worktrees inside them are skipped.
+- **Claude Code scratchpads** under `/private/tmp/claude-<uid>`. Those of open sessions, held open by a process, or changed in the last 3 hours are never touched. Dirty git worktrees inside them are skipped.
 - **Hotspots** from `hotspots.tsv`: npm, pnpm, uv, pip, Go, Homebrew, Xcode (including its module cache), SwiftPM, puppeteer and Playwright as `cache` lines; Chrome caches, Xcode archives and Docker as `watch` lines. Each `cache` line is offered separately; the `caches` argument covers all of them, including ones the scan table lists only under their own name.
 - **Docker** disk use, when the daemon answers within 10 seconds. It shows as one `Docker VM disk` line under watch items; if Docker is off or slow, the line is missing.
 - **Growth** in top-level folders of `~`, `~/Library` and your project folder, compared with the snapshot from the previous scan.
@@ -82,6 +82,7 @@ What a real run cannot undo:
 | `DISK_CLEANUP_HOTSPOTS` | `hotspots.tsv` in the skill | Your own hotspot list. Use it so a skill update does not overwrite your edits. |
 | `DISK_CLEANUP_PROJECT_ROOT` | `~/Coding` | Folder with your code checkouts, scanned two levels deep for growth. |
 | `DISK_CLEANUP_STATE` | `~/.local/state/disk-cleanup` | Where snapshots and `history.log` live. |
+| `DISK_CLEANUP_TMPROOT` | `/private/tmp/claude-<uid>` | Scratchpad root; point it at a fake folder to test the scripts. |
 
 Hotspot lines are `kind<TAB>label<TAB>path<TAB>command`:
 

@@ -4,24 +4,23 @@ set -u
 SKILL="$(cd "$(dirname "$0")/.." && pwd)"
 STATE="${DISK_CLEANUP_STATE:-$HOME/.local/state/disk-cleanup}"
 HOTSPOTS="${DISK_CLEANUP_HOTSPOTS:-$SKILL/hotspots.tsv}"
-TMPROOT="/private/tmp/claude-$(id -u)"
+. "$SKILL/scripts/live.sh"
 mkdir -p "$STATE"
 
 kb() { du -sk "$1" 2>/dev/null | cut -f1; }
 h() { awk -v k="${1:-0}" 'BEGIN{ if (k>=1048576) printf "%.1fG", k/1048576; else printf "%dM", k/1024 }'; }
-running_ids() { ps -axo command | grep -o -- '--resume=[0-9a-f-]*' | cut -d= -f2 | grep . | sort -u; }
 
 echo "## Free space"
 df -k /System/Volumes/Data | tail -1 | awk '{printf "%.1fG free of %.0fG (%s used)\n", $4/1048576, $2/1048576, $5}'
 
 echo
 echo "## Claude scratchpads in $TMPROOT"
-RUN=$(running_ids | tr '\n' '|'); RUN=${RUN%|}
+load_live
 closed=0; nclosed=0; live=0
 for s in "$TMPROOT"/*/*/; do
   [ -d "$s" ] || continue
-  id=$(basename "$s"); k=$(kb "$s")
-  if { [ -n "$RUN" ] && echo "$id" | grep -qE "$RUN"; } || [ -n "$(find "$s" -maxdepth 3 -newermt '-3 hours' -print -quit 2>/dev/null)" ]; then
+  k=$(kb "$s")
+  if is_live "$s"; then
     live=$((live + k)); continue
   fi
   closed=$((closed + k)); nclosed=$((nclosed + 1))
