@@ -15,6 +15,7 @@ Paths below are relative to this skill's directory.
 |---|---|
 | `scripts/scan.sh` | read-only report: free space, Claude scratchpads, hotspots, Docker, growth vs last scan |
 | `scripts/clean.sh` | deletes what is named: `tmp`, `caches`, or a hotspot label |
+| `scripts/live.sh` | sourced by both: tells which scratchpads are in use |
 | `hotspots.tsv` | the points of interest — `cache` (offered), `watch` (reported), `keep` (never touched). `DISK_CLEANUP_HOTSPOTS` points at a personal copy |
 | `~/.local/state/disk-cleanup/` (`DISK_CLEANUP_STATE`) | weekly size snapshots + `history.log` (free space before/after each run) |
 
@@ -39,7 +40,7 @@ When a scheduled task runs this skill, nobody is there to pick:
 ## Rules
 
 - **Absolute paths only.** Scratchpad dirs start with `-` (`-Users-…`); a relative path reads as a flag to `rm`, `stat` and `du`.
-- **Never touch a live session.** A session is live if `ps` shows `--resume=<id>` or anything in it changed in the last 3 hours. Both scripts apply this rule.
+- **Never touch a live session.** A scratchpad is live if an open session owns it (`~/.claude/sessions` or `--resume` gives the session, its transcript names the scratchpad), a process holds a file in it, or anything in it changed in the last 3 hours. If an open session's scratchpad can't be found, every `s/*` dir is kept. `scripts/live.sh` holds the rule for both scripts.
 - **Never delete a dirty worktree.** Removing a clean one keeps its branch; `git worktree prune` cleans the metadata afterwards.
 - **`watch` items are cleaned only when the user names them.** `keep` items never.
 - **Docker** is pruned only when its daemon is running and the user picks it: `docker system prune`.
